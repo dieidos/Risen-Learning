@@ -1,0 +1,687 @@
+{
+  "about": "Risen Learning probes: the Map and the Choices, the same in Python, TypeScript and Rust. Written by core (cargo run --example map); never edited by hand.",
+  "day1": {
+    "choices": [
+      {
+        "id": "7687d140b74443ff3370334f8673a9e7",
+        "nature": "first_flow",
+        "point": "0b6d8b689acacde3",
+        "replay": null,
+        "since": null,
+        "subject": [
+          "a021d1ec1b861f28",
+          "a6cc96a52f113225"
+        ],
+        "thread": [
+          6
+        ],
+        "trial": "two lines"
+      },
+      {
+        "id": "a36b11fd3e4f261797ffcd12cdb26990",
+        "nature": "first_flow",
+        "point": "294752a326c27d72",
+        "replay": null,
+        "since": null,
+        "subject": [
+          "a021d1ec1b861f28",
+          "fc771abea8622808"
+        ],
+        "thread": [
+          3,
+          4
+        ],
+        "trial": "two lines"
+      },
+      {
+        "id": "44388f83203e3aea2178ed3f09ae3703",
+        "nature": "first_flow",
+        "point": "88328ae5f8c67fe3",
+        "replay": null,
+        "since": null,
+        "subject": [
+          "a021d1ec1b861f28",
+          "908745feb933a9ea"
+        ],
+        "thread": [
+          5
+        ],
+        "trial": "two lines"
+      },
+      {
+        "id": "bd3945bd4eb17b019ed6586dd507a6c6",
+        "nature": "first_caller",
+        "point": "667b8a44a9e7e237",
+        "replay": null,
+        "since": null,
+        "subject": [
+          "608d3ac83fd1a5e2",
+          "c20b5e8ad847d101"
+        ],
+        "thread": [
+          1
+        ],
+        "trial": "two lines"
+      },
+      {
+        "id": "6b80d82ab9e8a58e5ee8567da52aea6e",
+        "nature": "first_caller",
+        "point": "f14ae1f71f6c7adb",
+        "replay": null,
+        "since": null,
+        "subject": [
+          "a021d1ec1b861f28",
+          "c20b5e8ad847d101"
+        ],
+        "thread": [
+          2
+        ],
+        "trial": "two lines"
+      },
+      {
+        "id": "8ab7b3cf0856a86c70ea9fc158a8f7c4",
+        "nature": "duplicate",
+        "point": "35a79e663ab71110",
+        "replay": "duplicate",
+        "since": null,
+        "subject": [
+          "908745feb933a9ea",
+          "a6cc96a52f113225"
+        ],
+        "thread": [
+          5,
+          6
+        ],
+        "trial": "two lines"
+      },
+      {
+        "id": "867cc5eb1c0f5e61264cbe6c3cb900dd",
+        "nature": "repeated_work",
+        "point": "fc771abea8622808",
+        "replay": "duplicate",
+        "since": null,
+        "subject": [
+          "fc771abea8622808"
+        ],
+        "thread": [
+          3,
+          4
+        ],
+        "trial": "two lines"
+      }
+    ],
+    "facts": {
+      "bypasses": [],
+      "callers": [
+        [
+          "608d3ac83fd1a5e2",
+          "c20b5e8ad847d101"
+        ],
+        [
+          "a021d1ec1b861f28",
+          "c20b5e8ad847d101"
+        ]
+      ],
+      "duplicates": [
+        [
+          "908745feb933a9ea",
+          "a6cc96a52f113225"
+        ]
+      ],
+      "flows": [
+        [
+          "a021d1ec1b861f28",
+          "908745feb933a9ea",
+          1
+        ],
+        [
+          "a021d1ec1b861f28",
+          "a6cc96a52f113225",
+          1
+        ],
+        [
+          "a021d1ec1b861f28",
+          "fc771abea8622808",
+          2
+        ]
+      ],
+      "ideas": {
+        "608d3ac83fd1a5e2": 1,
+        "908745feb933a9ea": 1,
+        "a021d1ec1b861f28": 1,
+        "a6cc96a52f113225": 1,
+        "fc771abea8622808": 2
+      },
+      "modules": {
+        "f888f4b2e3073604": "fc771abea8622808"
+      },
+      "repeated": [
+        [
+          "fc771abea8622808",
+          "3455c5ca75a915364877808f7dedd326"
+        ]
+      ],
+      "results": [
+        [
+          "608d3ac83fd1a5e2",
+          "b5080e53f15a783f71d090a2ba3dc0cd",
+          "2ad85b59f7d83fd3285f5c0cf73a8558"
+        ],
+        [
+          "908745feb933a9ea",
+          "b0373a61d41fccb97862254e13d66b3e",
+          "31a825820fe70414bcd3d0e0d54d5739"
+        ],
+        [
+          "a021d1ec1b861f28",
+          "3455c5ca75a915364877808f7dedd326",
+          "437f7c4d1b04532a61ecabd609fde2be"
+        ],
+        [
+          "a6cc96a52f113225",
+          "b0373a61d41fccb97862254e13d66b3e",
+          "31a825820fe70414bcd3d0e0d54d5739"
+        ],
+        [
+          "fc771abea8622808",
+          "3455c5ca75a915364877808f7dedd326",
+          "75205edc6031f03b2ea7b655291bc514"
+        ]
+      ],
+      "revision": "r1",
+      "version": 1
+    },
+    "lines": "[sdk] [voix i608d3ac83fd1a5e2 ia021d1ec1b861f28 i908745feb933a9ea ia6cc96a52f113225 ifc771abea8622808]\n[sdk.ia021d1ec1b861f28 → sdk.i908745feb933a9ea]\n[sdk.ia021d1ec1b861f28 → sdk.ia6cc96a52f113225]\n[sdk.ia021d1ec1b861f28 → sdk.ifc771abea8622808]\n",
+    "revision": "r1",
+    "steps": [
+      {
+        "context": {
+          "revision": "r1",
+          "trial": "two lines",
+          "who": "alice"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "1"
+            ]
+          ]
+        ],
+        "key": "shop.load_order"
+      },
+      {
+        "do": "leave",
+        "id": 1,
+        "output": [
+          "i",
+          "100"
+        ],
+        "state": "done"
+      },
+      {
+        "context": {
+          "revision": "r1",
+          "trial": "two lines",
+          "who": "alice"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "100"
+            ]
+          ]
+        ],
+        "key": "shop.to_csv"
+      },
+      {
+        "context": {
+          "parent": 2,
+          "revision": "r1",
+          "trial": "two lines",
+          "who": "alice"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "100"
+            ]
+          ]
+        ],
+        "key": "shop.total"
+      },
+      {
+        "do": "observe",
+        "id": 3,
+        "key": "shop.price_lines"
+      },
+      {
+        "do": "leave",
+        "id": 3,
+        "output": [
+          "i",
+          "12"
+        ],
+        "state": "done"
+      },
+      {
+        "context": {
+          "parent": 2,
+          "revision": "r1",
+          "trial": "two lines",
+          "who": "alice"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "100"
+            ]
+          ]
+        ],
+        "key": "shop.total"
+      },
+      {
+        "do": "leave",
+        "id": 4,
+        "output": [
+          "i",
+          "12"
+        ],
+        "state": "done"
+      },
+      {
+        "context": {
+          "parent": 2,
+          "revision": "r1",
+          "trial": "two lines",
+          "who": "alice"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "12"
+            ]
+          ]
+        ],
+        "key": "shop.format_amount"
+      },
+      {
+        "do": "leave",
+        "id": 5,
+        "output": [
+          "s",
+          "12.00"
+        ],
+        "state": "done"
+      },
+      {
+        "context": {
+          "parent": 2,
+          "revision": "r1",
+          "trial": "two lines",
+          "who": "alice"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "12"
+            ]
+          ]
+        ],
+        "key": "shop.format_total"
+      },
+      {
+        "do": "leave",
+        "id": 6,
+        "output": [
+          "s",
+          "12.00"
+        ],
+        "state": "done"
+      },
+      {
+        "do": "leave",
+        "id": 2,
+        "output": [
+          "s",
+          "total;12.00"
+        ],
+        "state": "done"
+      }
+    ],
+    "thread": {
+      "is": {
+        "from": [
+          {
+            "from": [],
+            "id": 1,
+            "idea": "608d3ac83fd1a5e2",
+            "rank": 1
+          }
+        ],
+        "id": 2,
+        "idea": "a021d1ec1b861f28",
+        "rank": 1
+      },
+      "of": 2
+    },
+    "verdicts": [
+      [
+        1,
+        "D",
+        []
+      ],
+      [
+        2,
+        "D",
+        []
+      ],
+      [
+        3,
+        "D",
+        []
+      ],
+      [
+        4,
+        "D",
+        []
+      ]
+    ]
+  },
+  "day2": {
+    "choices": [
+      {
+        "id": "7d1f25722ecded106f87722bee124203",
+        "nature": "bypassed_door",
+        "point": "7ba90293913c6ee5",
+        "replay": "contradiction",
+        "since": "r1",
+        "subject": [
+          "a021d1ec1b861f28",
+          "f888f4b2e3073604",
+          "fc771abea8622808"
+        ],
+        "thread": [
+          2
+        ],
+        "trial": "with a code"
+      },
+      {
+        "id": "5d979ad62b61151798558fef635c2c2e",
+        "nature": "first_caller",
+        "point": "07ca6e9e26c7a477",
+        "replay": null,
+        "since": "r1",
+        "subject": [
+          "608d3ac83fd1a5e2",
+          "37ebe1acff3ad028"
+        ],
+        "thread": [
+          1
+        ],
+        "trial": "with a code"
+      },
+      {
+        "id": "020fd54b8f981d8c66297383f8fca161",
+        "nature": "first_caller",
+        "point": "498e5517ceb452f2",
+        "replay": null,
+        "since": "r1",
+        "subject": [
+          "a021d1ec1b861f28",
+          "37ebe1acff3ad028"
+        ],
+        "thread": [
+          2
+        ],
+        "trial": "with a code"
+      },
+      {
+        "id": "a0b7d00f20fa3746cce894c7af180497",
+        "nature": "changed_trial",
+        "point": "fc771abea8622808",
+        "replay": "contradiction",
+        "since": "r1",
+        "subject": [
+          "fc771abea8622808"
+        ],
+        "thread": [
+          2,
+          3
+        ],
+        "trial": "with a code"
+      }
+    ],
+    "merged": {
+      "bypasses": [],
+      "callers": [
+        [
+          "608d3ac83fd1a5e2",
+          "37ebe1acff3ad028"
+        ],
+        [
+          "608d3ac83fd1a5e2",
+          "c20b5e8ad847d101"
+        ],
+        [
+          "a021d1ec1b861f28",
+          "37ebe1acff3ad028"
+        ],
+        [
+          "a021d1ec1b861f28",
+          "c20b5e8ad847d101"
+        ]
+      ],
+      "duplicates": [
+        [
+          "908745feb933a9ea",
+          "a6cc96a52f113225"
+        ]
+      ],
+      "flows": [
+        [
+          "a021d1ec1b861f28",
+          "908745feb933a9ea",
+          2
+        ],
+        [
+          "a021d1ec1b861f28",
+          "a6cc96a52f113225",
+          1
+        ],
+        [
+          "a021d1ec1b861f28",
+          "fc771abea8622808",
+          3
+        ]
+      ],
+      "ideas": {
+        "608d3ac83fd1a5e2": 2,
+        "908745feb933a9ea": 2,
+        "a021d1ec1b861f28": 2,
+        "a6cc96a52f113225": 1,
+        "fc771abea8622808": 3
+      },
+      "modules": {
+        "f888f4b2e3073604": "fc771abea8622808"
+      },
+      "repeated": [
+        [
+          "fc771abea8622808",
+          "3455c5ca75a915364877808f7dedd326"
+        ]
+      ],
+      "results": [
+        [
+          "608d3ac83fd1a5e2",
+          "b5080e53f15a783f71d090a2ba3dc0cd",
+          "2ad85b59f7d83fd3285f5c0cf73a8558"
+        ],
+        [
+          "908745feb933a9ea",
+          "1a2067b1d305186025e7b5293b3dfdc4",
+          "244ebd56c9cdcffddf771966bfc1183d"
+        ],
+        [
+          "908745feb933a9ea",
+          "b0373a61d41fccb97862254e13d66b3e",
+          "31a825820fe70414bcd3d0e0d54d5739"
+        ],
+        [
+          "a021d1ec1b861f28",
+          "3455c5ca75a915364877808f7dedd326",
+          "4233f785edc0f898ca693a47250175e3"
+        ],
+        [
+          "a6cc96a52f113225",
+          "b0373a61d41fccb97862254e13d66b3e",
+          "31a825820fe70414bcd3d0e0d54d5739"
+        ],
+        [
+          "fc771abea8622808",
+          "3455c5ca75a915364877808f7dedd326",
+          "a284392123961539c6e63d0b40c3e7be"
+        ]
+      ],
+      "revision": "r2",
+      "version": 1
+    },
+    "revision": "r2",
+    "steps": [
+      {
+        "context": {
+          "revision": "r2",
+          "trial": "with a code",
+          "who": "agent-a"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "1"
+            ]
+          ]
+        ],
+        "key": "shop.load_order"
+      },
+      {
+        "do": "leave",
+        "id": 1,
+        "output": [
+          "i",
+          "100"
+        ],
+        "state": "done"
+      },
+      {
+        "context": {
+          "revision": "r2",
+          "trial": "with a code",
+          "who": "agent-a"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "100"
+            ]
+          ]
+        ],
+        "key": "shop.to_csv"
+      },
+      {
+        "do": "observe",
+        "id": 2,
+        "key": "shop.price_lines"
+      },
+      {
+        "context": {
+          "parent": 2,
+          "revision": "r2",
+          "trial": "with a code",
+          "who": "agent-a"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "100"
+            ]
+          ]
+        ],
+        "key": "shop.total"
+      },
+      {
+        "do": "leave",
+        "id": 3,
+        "output": [
+          "i",
+          "11"
+        ],
+        "state": "done"
+      },
+      {
+        "context": {
+          "parent": 2,
+          "revision": "r2",
+          "trial": "with a code",
+          "who": "agent-a"
+        },
+        "do": "enter",
+        "input": [
+          "l",
+          [
+            [
+              "i",
+              "11"
+            ]
+          ]
+        ],
+        "key": "shop.format_amount"
+      },
+      {
+        "do": "leave",
+        "id": 4,
+        "output": [
+          "s",
+          "11.00"
+        ],
+        "state": "done"
+      },
+      {
+        "do": "leave",
+        "id": 2,
+        "output": [
+          "s",
+          "total;11.00"
+        ],
+        "state": "done"
+      }
+    ]
+  },
+  "salt": "000102030405060708090a0b0c0d0e0f",
+  "version": 1
+}

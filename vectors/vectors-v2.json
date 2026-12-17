@@ -1,0 +1,884 @@
+{
+  "about": "Risen Learning public test vectors. The signing seed is a PUBLIC TEST SEED: never a deployment key.",
+  "engine": "0.2.0+a2deae96-dirty",
+  "negative": [
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_not_an_object",
+      "receipt": {
+        "act_digests": "not an object",
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_short_hex",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_upper_case",
+      "receipt": {
+        "act_digests": {
+          "capa": "30BF15579A0B277551D3C37BA3CA3B903FCF978D11A0649E7965C63081D5E5F0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_key_too_many",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "extra": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_stripped",
+      "receipt": {
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_null",
+      "receipt": {
+        "act_digests": null,
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "act_digests_added_to_detached",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "arena-method",
+        "lesson": [],
+        "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "{\"method\":{\"cell\":\"Near+Clear\",\"far_relayed\":7700,\"seed\":11,\"win\":true}}",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "lesson_on_a_free_structure",
+      "receipt": {
+        "fold_type": "graph",
+        "kind": "arena-method",
+        "lesson": [
+          [
+            [],
+            0,
+            1.0
+          ]
+        ],
+        "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "{\"method\":{\"cell\":\"Near+Clear\",\"far_relayed\":7700,\"seed\":11,\"win\":true}}",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "detached_as_trust_lane",
+      "receipt": {
+        "fold_type": "graph",
+        "kind": "arena-method",
+        "lesson": [],
+        "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "nul_in_kind",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "tr\u0000ust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "upper_case_seal",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641E699685C14D24C04CDB562A5F278C7C939EBC0D72A3800C533EE684763A0C8A1A6BF064C239CEC3A3204F6B40BDB8B9A18C9A9B7C2ECA2472465DFE606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "version_not_read",
+      "name": "version_4",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kid": "ed25519-56475aa75463474c",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 4
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "version_not_read",
+      "name": "version_3_detached",
+      "receipt": {
+        "fold_type": "graph",
+        "kid": "ed25519-56475aa75463474c",
+        "kind": "arena-method",
+        "lesson": [],
+        "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+        "signature": [],
+        "structure": "{\"method\":{\"cell\":\"Near+Clear\",\"far_relayed\":7700,\"seed\":11,\"win\":true}}",
+        "tolerance": 0.0,
+        "version": 3
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "version_not_read",
+      "name": "version_2",
+      "receipt": {
+        "fold_type": "graph",
+        "kid": "ed25519-56475aa75463474c",
+        "kind": "arena-method",
+        "lesson": [],
+        "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+        "signature": [],
+        "structure": "{\"method\":{\"cell\":\"Near+Clear\",\"far_relayed\":7700,\"seed\":11,\"win\":true}}",
+        "tolerance": 0.0,
+        "version": 2
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "version_not_read",
+      "name": "version_7",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 7
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "v6_names_its_signer_kid",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kid": "ed25519-56475aa75463474c",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "v5_names_its_signer_signer_id",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 5
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "signer_id_and_kid",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+        },
+        "fold_type": "graph",
+        "kid": "ed25519-56475aa75463474c",
+        "kind": "trust",
+        "lesson": [],
+        "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trust-lane",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": true,
+      "expect": "refused",
+      "name": "detached_presented_for_the_act",
+      "receipt": {
+        "fold_type": "graph",
+        "kind": "arena-method",
+        "lesson": [],
+        "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "{\"method\":{\"cell\":\"Near+Clear\",\"far_relayed\":7700,\"seed\":11,\"win\":true}}",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "trail_former_empty_context",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [
+          [
+            [],
+            0,
+            1.0
+          ],
+          [
+            [
+              0.8333333134651184
+            ],
+            0,
+            -1.0
+          ],
+          [
+            [
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            2,
+            1.0
+          ]
+        ],
+        "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trail",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "trail_two_values",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [
+          [
+            [
+              0.5,
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              0.8333333134651184
+            ],
+            0,
+            -1.0
+          ],
+          [
+            [
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            2,
+            1.0
+          ]
+        ],
+        "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trail",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "trail_below_zero",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [
+          [
+            [
+              -0.25
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              0.8333333134651184
+            ],
+            0,
+            -1.0
+          ],
+          [
+            [
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            2,
+            1.0
+          ]
+        ],
+        "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trail",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "trail_above_one",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [
+          [
+            [
+              1.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              0.8333333134651184
+            ],
+            0,
+            -1.0
+          ],
+          [
+            [
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            2,
+            1.0
+          ]
+        ],
+        "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trail",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "trail_huge",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [
+          [
+            [
+              1e+300
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              0.8333333134651184
+            ],
+            0,
+            -1.0
+          ],
+          [
+            [
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            2,
+            1.0
+          ]
+        ],
+        "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trail",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    },
+    {
+      "bound_to_trust_lane": false,
+      "expect": "refused",
+      "name": "trail_confidence_changed",
+      "receipt": {
+        "act_digests": {
+          "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+          "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+        },
+        "fold_type": "graph",
+        "kind": "trust",
+        "lesson": [
+          [
+            [
+              1.0
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            0,
+            -1.0
+          ],
+          [
+            [
+              0.5
+            ],
+            0,
+            1.0
+          ],
+          [
+            [
+              1.0
+            ],
+            2,
+            1.0
+          ]
+        ],
+        "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+        "signature": [],
+        "signer_id": "ed25519-56475aa75463474c",
+        "structure": "trail",
+        "tolerance": 0.0,
+        "version": 6
+      }
+    }
+  ],
+  "public_key_hex": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+  "receipt_v6_act": {
+    "act_digests": {
+      "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+      "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+    },
+    "fold_type": "graph",
+    "kind": "trust",
+    "lesson": [],
+    "seal": "641e699685c14d24c04cdb562a5f278c7c939ebc0d72a3800c533ee684763a0c8a1a6bf064c239cec3a3204f6b40bdb8b9a18c9a9b7c2eca2472465dfe606908",
+    "signature": [],
+    "signer_id": "ed25519-56475aa75463474c",
+    "structure": "trust-lane",
+    "tolerance": 0.0,
+    "version": 6
+  },
+  "receipt_v6_detached_arena_method": {
+    "answer": {
+      "method": {
+        "cell": "Near+Clear",
+        "far_relayed": 7700,
+        "seed": 11,
+        "win": true
+      }
+    },
+    "receipt": {
+      "fold_type": "graph",
+      "kind": "arena-method",
+      "lesson": [],
+      "seal": "d9085330fb805bdedc00b31f095373fa2f32dfa477dfd1df54be39ca886fbc3c3adb8d163e4f4930e226bc161c3c2c9de14b4cd1da44dde867b081bf78a7310e",
+      "signature": [],
+      "signer_id": "ed25519-56475aa75463474c",
+      "structure": "{\"method\":{\"cell\":\"Near+Clear\",\"far_relayed\":7700,\"seed\":11,\"win\":true}}",
+      "tolerance": 0.0,
+      "version": 6
+    }
+  },
+  "receipt_v6_trail": {
+    "act_digests": {
+      "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+      "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+    },
+    "aimer_hex": "41494d5203000000010000000000000054524345400000000000000000000000040000000000000001000000000000000000803f000000000000803f5555553f00000000000080bf0000003f000000000000803f0000803f020000000000803f",
+    "fingerprint": "cca85320b6847f371ae01b0025335b36225c20a53a387990fa67d013b4c65c85",
+    "lines": [
+      {
+        "confidence": 1.0,
+        "mark": 0,
+        "outcome": 1.0
+      },
+      {
+        "confidence": 0.8333333134651184,
+        "mark": 0,
+        "outcome": -1.0
+      },
+      {
+        "confidence": 0.5,
+        "mark": 0,
+        "outcome": 1.0
+      },
+      {
+        "confidence": 1.0,
+        "mark": 2,
+        "outcome": 1.0
+      }
+    ],
+    "receipt": {
+      "act_digests": {
+        "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+        "trace": "3b132df5241729625bd89bbe0ed5035bceecc8a0f4dc0f44faeda9dd2ccf8df9"
+      },
+      "fold_type": "graph",
+      "kind": "trust",
+      "lesson": [
+        [
+          [
+            1.0
+          ],
+          0,
+          1.0
+        ],
+        [
+          [
+            0.8333333134651184
+          ],
+          0,
+          -1.0
+        ],
+        [
+          [
+            0.5
+          ],
+          0,
+          1.0
+        ],
+        [
+          [
+            1.0
+          ],
+          2,
+          1.0
+        ]
+      ],
+      "seal": "81c515a3b28549331e066d950cb94acac96ba546b4a241f82fe1a66a08df289e856601fb0f36ece611718506482bfda06ccacaeb6400d632a4ed5354b4779f0e",
+      "signature": [],
+      "signer_id": "ed25519-56475aa75463474c",
+      "structure": "trail",
+      "tolerance": 0.0,
+      "version": 6
+    }
+  },
+  "receipt_version": 6,
+  "signer_id": "ed25519-56475aa75463474c",
+  "test_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "trust_lane": {
+    "act_digests": {
+      "capa": "30bf15579a0b277551d3c37ba3ca3b903fcf978d11a0649e7965c63081d5e5f0",
+      "trace": "431987168bf5e3a5cf5daace94f93dca8ea671ef2afc01c216edbe82d20f1975"
+    },
+    "acts": [
+      {
+        "confidence": 1.0,
+        "outcome": 1,
+        "verb_id": 4
+      },
+      {
+        "confidence": 0.8999999761581421,
+        "outcome": 1,
+        "verb_id": 5
+      },
+      {
+        "confidence": 0.75,
+        "outcome": 1,
+        "verb_id": 6
+      },
+      {
+        "confidence": 0.5,
+        "outcome": -1,
+        "verb_id": 5
+      },
+      {
+        "confidence": 1.0,
+        "outcome": 1,
+        "verb_id": 4
+      },
+      {
+        "confidence": 1.0,
+        "outcome": 0,
+        "verb_id": 9
+      }
+    ],
+    "aimer_hex": "41494d5203000000020000000000000054524345700000000000000000000000060000000100000001000000000000000000803f0000803f030000000000803f0000803f6666663f040000000000803f0000803f0000403f050000000000803f0000803f0000003f04000000000080bf0000803f0000803f030000000000803f000000400000803f08000000000000004c41424c3a00000000000000000000000200000000000000000000000000000010000000696465613a766563746f722d6964656112000000736b696c6c3a766563746f722d736b696c6c000000000000",
+    "aimer_len": 224,
+    "codes": {
+      "goals": "silence",
+      "impacts": "silence",
+      "means": "silence",
+      "results": "sure"
+    },
+    "fingerprint": "4533a2e70ee8519ea4e03a6e6fb6e8acb3c26b996a8551adfbeb4d7414860de5",
+    "labels": [
+      "idea:vector-idea",
+      "skill:vector-skill"
+    ],
+    "trace_rows": [
+      [
+        [
+          1.0
+        ],
+        [
+          1.0
+        ],
+        3,
+        1.0
+      ],
+      [
+        [
+          1.0
+        ],
+        [
+          0.8999999761581421
+        ],
+        4,
+        1.0
+      ],
+      [
+        [
+          1.0
+        ],
+        [
+          0.75
+        ],
+        5,
+        1.0
+      ],
+      [
+        [
+          1.0
+        ],
+        [
+          0.5
+        ],
+        4,
+        -1.0
+      ],
+      [
+        [
+          1.0
+        ],
+        [
+          1.0
+        ],
+        3,
+        1.0
+      ],
+      [
+        [
+          2.0
+        ],
+        [
+          1.0
+        ],
+        8,
+        0.0
+      ]
+    ]
+  }
+}

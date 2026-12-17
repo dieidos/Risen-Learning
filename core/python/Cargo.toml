@@ -1,0 +1,20 @@
+[package]
+name = "risen-learning-core-python"
+version = "0.1.1"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# The Python face of the core. In a checkout: `python core/build_bindings.py` builds it and lays it beside the
+# package as `risen_learning/_core` (abi3: one build serves every Python from 3.10).
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+path = "src/binding.rs"
+
+[dependencies]
+rl_core = { package = "risen-learning-core", path = ".." }
+serde_json = "1"
+pyo3 = { version = "0.29", features = ["abi3-py310", "extension-module"] }
+
+[workspace]

@@ -1,0 +1,36 @@
+{
+ "about": "A receipt the reader holds no key for: its fields are read, dashed, not proven.",
+ "receipts": [
+  {
+   "engine": {
+    "seal": {
+     "word": "unverifiable",
+     "reason": "RILENGINE_RECEIPT_PUBKEY missing"
+    },
+    "attested": {
+     "kind": "emergence",
+     "version": 4,
+     "signer_id": "k4-ed25519",
+     "seal": "0b88f6f4fb793e3122b58a1e9d35588729aaab3da320c137bba7dcf28635e475aea78d63ec32e147eac34557852b8659171306b70fdd0f5bad86538f42b08629"
+    }
+   },
+   "keeper": {
+    "seq": 14,
+    "collection": "trace",
+    "rank": 7,
+    "print": "250a2080c53d67a0fb1cbe4ceab1496acb1eebdf39c49ada8fb63125f58c282c",
+    "table": "Trace",
+    "op": "put",
+    "fields": {
+     "id": "t8",
+     "agent_id": "a",
+     "idea_id": "i",
+     "verb_id": "3",
+     "validated_by": "h",
+     "act_seal": "0b88f6f4fb793e3122b58a1e9d35588729aaab3da320c137bba7dcf28635e475aea78d63ec32e147eac34557852b8659171306b70fdd0f5bad86538f42b08629"
+    }
+   },
+   "joined_by": "0b88f6f4fb793e3122b58a1e9d35588729aaab3da320c137bba7dcf28635e475aea78d63ec32e147eac34557852b8659171306b70fdd0f5bad86538f42b08629"
+  }
+ ]
+}

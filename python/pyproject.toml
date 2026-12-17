@@ -1,0 +1,54 @@
+[build-system]
+# one wheel per platform, the probes' compiled core inside (core/python, abi3); without a wheel, pip builds the sdist,
+# which needs Rust
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "risen-learning"
+version = "0.1.1"
+description = "A shared Blackboard for AI agents: map what your tests call, catch skipped checks, and share signed evaluation results."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+urls = { Homepage = "https://risen-learning.com", Repository = "https://github.com/dieidos/Risen-Learning", Documentation = "https://github.com/dieidos/Risen-Learning/tree/main/docs", Changelog = "https://github.com/dieidos/Risen-Learning/blob/main/CHANGELOG.md", Issues = "https://github.com/dieidos/Risen-Learning/issues", Security = "https://github.com/dieidos/Risen-Learning/security/policy" }
+requires-python = ">=3.12"
+keywords = ["ai-agents", "blackboard", "code-analysis", "testing", "model-evaluation", "receipts", "human-in-the-loop"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+]
+# a person's own paths are held on this machine, what opens them in the secure store: a dependency, so
+# that `pip install risen-learning` alone holds them
+dependencies = ["keyring>=25"]
+
+# the same command as the desktop installer's
+[project.scripts]
+risen-learning = "risen_learning.__main__:main"
+
+# `pytest --probes`, idle until asked
+[project.entry-points.pytest11]
+risen-learning = "risen_learning.pytest_plugin"
+
+[project.optional-dependencies]
+hello = ["numpy>=1.26", "pytest>=8"]
+# `Traces.to_arrow()` and `.to_pandas()`
+arrow = ["pyarrow>=14"]
+# no `dieidos` extra while the Dieidos analyser is not on PyPI: an extra naming a free name invites dependency
+# confusion
+
+[tool.maturin]
+manifest-path = "../core/python/Cargo.toml"
+module-name = "risen_learning._core"
+# every build, wheel, sdist or editable, keeps the lock cargo deny reads
+locked = true
+python-source = "."
+exclude = ["**/*.pyc", "**/__pycache__/**", "risen_learning/_core.pyd", "risen_learning/_core*.so"]

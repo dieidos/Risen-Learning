@@ -1,0 +1,547 @@
+{
+  "about": "Risen Learning probes: the salted fingerprint of a value, the same in Python, TypeScript and Rust. Written by core (cargo run --example vectors); never edited by hand.",
+  "cases": [
+    {
+      "canonical": "00",
+      "fingerprint": "80a0cdac4d8e9f6bcc3b1582805fe9fe",
+      "name": "nothing",
+      "native": null,
+      "shape": "n",
+      "tree": [
+        "n"
+      ]
+    },
+    {
+      "canonical": "0101",
+      "fingerprint": "19b02b02880238ce3511d9ff2b68aa06",
+      "name": "true",
+      "native": true,
+      "shape": "b",
+      "tree": [
+        "b",
+        true
+      ]
+    },
+    {
+      "canonical": "0100",
+      "fingerprint": "d1bc3c3dff02c29c71d101541f960b34",
+      "name": "false",
+      "native": false,
+      "shape": "b",
+      "tree": [
+        "b",
+        false
+      ]
+    },
+    {
+      "canonical": "02000000000000000130",
+      "fingerprint": "1efb69735786e5c2ec4caae2b77b018c",
+      "name": "zero",
+      "native": 0,
+      "shape": "i",
+      "tree": [
+        "i",
+        "0"
+      ]
+    },
+    {
+      "canonical": "02000000000000000133",
+      "fingerprint": "17324163ea82ed586e0e93b51636a812",
+      "name": "three",
+      "native": 3,
+      "shape": "i",
+      "tree": [
+        "i",
+        "3"
+      ]
+    },
+    {
+      "canonical": "02000000000000000133",
+      "fingerprint": "17324163ea82ed586e0e93b51636a812",
+      "name": "three as a float is three",
+      "native": {
+        "$float": "3.0"
+      },
+      "same_as": "three",
+      "shape": "i",
+      "tree": [
+        "f",
+        "4008000000000000"
+      ]
+    },
+    {
+      "canonical": "02000000000000000130",
+      "fingerprint": "1efb69735786e5c2ec4caae2b77b018c",
+      "name": "minus zero is zero",
+      "native": {
+        "$float": "-0"
+      },
+      "same_as": "zero",
+      "shape": "i",
+      "tree": [
+        "f",
+        "8000000000000000"
+      ]
+    },
+    {
+      "canonical": "0200000000000000032d3132",
+      "fingerprint": "41827fa95d7045c27c4f78c9ac135969",
+      "name": "negative",
+      "native": -12,
+      "shape": "i",
+      "tree": [
+        "i",
+        "-12"
+      ]
+    },
+    {
+      "canonical": "02000000000000001e313233343536373839303132333435363738393031323334353637383930",
+      "fingerprint": "c17dd720aa86d35e23c6d717cb0fb5eb",
+      "name": "an integer of any size",
+      "native": {
+        "$int": "123456789012345678901234567890"
+      },
+      "shape": "i",
+      "tree": [
+        "i",
+        "123456789012345678901234567890"
+      ]
+    },
+    {
+      "canonical": "033fb999999999999a",
+      "fingerprint": "17629bc434089ca9d14056f66db8efdc",
+      "name": "a tenth",
+      "native": {
+        "$float": "0.1"
+      },
+      "shape": "f",
+      "tree": [
+        "f",
+        "3fb999999999999a"
+      ]
+    },
+    {
+      "canonical": "037ff8000000000000",
+      "fingerprint": "996a8a4efdadcf06c4ecfb6d14cc3280",
+      "name": "not a number",
+      "native": {
+        "$float": "nan"
+      },
+      "shape": "f",
+      "tree": [
+        "f",
+        "7ff8000000000000"
+      ]
+    },
+    {
+      "canonical": "037ff8000000000000",
+      "fingerprint": "996a8a4efdadcf06c4ecfb6d14cc3280",
+      "name": "another NaN is the same NaN",
+      "same_as": "not a number",
+      "shape": "f",
+      "tree": [
+        "f",
+        "7ff0000000000001"
+      ]
+    },
+    {
+      "canonical": "037ff0000000000000",
+      "fingerprint": "17b46a63fb68f2ab0d619b02e7e376d9",
+      "name": "infinity",
+      "native": {
+        "$float": "inf"
+      },
+      "shape": "f",
+      "tree": [
+        "f",
+        "7ff0000000000000"
+      ]
+    },
+    {
+      "canonical": "03fff0000000000000",
+      "fingerprint": "3d404ff9efc87129b52f0e405f3f4110",
+      "name": "minus infinity",
+      "native": {
+        "$float": "-inf"
+      },
+      "shape": "f",
+      "tree": [
+        "f",
+        "fff0000000000000"
+      ]
+    },
+    {
+      "canonical": "040000000000000000",
+      "fingerprint": "6fd9489cb1ebf78b5c258370f4c439b4",
+      "name": "empty text",
+      "native": "",
+      "shape": "s",
+      "tree": [
+        "s",
+        ""
+      ]
+    },
+    {
+      "canonical": "04000000000000001668c3a96c6c6f2c2077c3b6726c6420e2809420e29c93",
+      "fingerprint": "19e6d93fa6b4b61c9a393e0accf4f99f",
+      "name": "text",
+      "native": "héllo, wörld — ✓",
+      "shape": "s",
+      "tree": [
+        "s",
+        "héllo, wörld — ✓"
+      ]
+    },
+    {
+      "canonical": "05000000000000000300ff10",
+      "fingerprint": "3bc447475d46b704164cdfb74a7ee98f",
+      "name": "bytes",
+      "native": {
+        "$bytes": "00ff10"
+      },
+      "shape": "y",
+      "tree": [
+        "y",
+        "00ff10"
+      ]
+    },
+    {
+      "canonical": "060000000000000000",
+      "fingerprint": "1b0c45d65ce06ee1b0ef0a29dae77591",
+      "name": "empty list",
+      "native": [],
+      "shape": "l[]",
+      "tree": [
+        "l",
+        []
+      ]
+    },
+    {
+      "canonical": "060000000000000003020000000000000001310400000000000000016100",
+      "fingerprint": "3eb34b77c82630bd59d2a03b488c42fe",
+      "name": "a list keeps its order",
+      "native": [
+        1,
+        "a",
+        null
+      ],
+      "shape": "l[i|n|s]",
+      "tree": [
+        "l",
+        [
+          [
+            "i",
+            "1"
+          ],
+          [
+            "s",
+            "a"
+          ],
+          [
+            "n"
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "060000000000000003000400000000000000016102000000000000000131",
+      "fingerprint": "e93f6f3b3359ad53717ac47fcad0ff98",
+      "name": "the other order is another value",
+      "native": [
+        null,
+        "a",
+        1
+      ],
+      "shape": "l[i|n|s]",
+      "tree": [
+        "l",
+        [
+          [
+            "n"
+          ],
+          [
+            "s",
+            "a"
+          ],
+          [
+            "i",
+            "1"
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "070000000000000000",
+      "fingerprint": "a8c0f8c720b74e523ab595a8987a8b74",
+      "name": "empty mapping",
+      "native": {},
+      "shape": "m{}",
+      "tree": [
+        "m",
+        []
+      ]
+    },
+    {
+      "canonical": "0700000000000000020400000000000000016102000000000000000131040000000000000001620600000000000000010101",
+      "fingerprint": "27877fbdfd3ca28b6d207647316b912e",
+      "name": "a mapping",
+      "native": {
+        "a": 1,
+        "b": [
+          true
+        ]
+      },
+      "shape": "m{s:i|s:l[b]}",
+      "tree": [
+        "m",
+        [
+          [
+            [
+              "s",
+              "a"
+            ],
+            [
+              "i",
+              "1"
+            ]
+          ],
+          [
+            [
+              "s",
+              "b"
+            ],
+            [
+              "l",
+              [
+                [
+                  "b",
+                  true
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "0700000000000000020400000000000000016102000000000000000131040000000000000001620600000000000000010101",
+      "fingerprint": "27877fbdfd3ca28b6d207647316b912e",
+      "name": "a mapping in the other order",
+      "same_as": "a mapping",
+      "shape": "m{s:i|s:l[b]}",
+      "tree": [
+        "m",
+        [
+          [
+            [
+              "s",
+              "b"
+            ],
+            [
+              "l",
+              [
+                [
+                  "b",
+                  true
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "s",
+              "a"
+            ],
+            [
+              "i",
+              "1"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "070000000000000002020000000000000001310400000000000000036f6e650200000000000000013204000000000000000374776f",
+      "fingerprint": "4a86c7d70d7a7f07a557dcb2a2456872",
+      "name": "keys that are not text",
+      "native": {
+        "$map": [
+          [
+            2,
+            "two"
+          ],
+          [
+            1,
+            "one"
+          ]
+        ]
+      },
+      "shape": "m{i:s}",
+      "tree": [
+        "m",
+        [
+          [
+            [
+              "i",
+              "2"
+            ],
+            [
+              "s",
+              "two"
+            ]
+          ],
+          [
+            [
+              "i",
+              "1"
+            ],
+            [
+              "s",
+              "one"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "07000000000000000204000000000000000161000400000000000000016200",
+      "fingerprint": "586642d446ef79ca063664c477a47dce",
+      "name": "a set",
+      "native": {
+        "$set": [
+          "b",
+          "a"
+        ]
+      },
+      "shape": "m{s:n}",
+      "tree": [
+        "m",
+        [
+          [
+            [
+              "s",
+              "b"
+            ],
+            [
+              "n"
+            ]
+          ],
+          [
+            [
+              "s",
+              "a"
+            ],
+            [
+              "n"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "070000000000000002040000000000000004636f6465000400000000000000056c696e657306000000000000000106000000000000000304000000000000000370656e02000000000000000133033ff8000000000000",
+      "fingerprint": "624b0fa8ad0bdb3040568f3676039960",
+      "name": "nested",
+      "native": {
+        "code": null,
+        "lines": [
+          [
+            "pen",
+            3,
+            {
+              "$float": "1.5"
+            }
+          ]
+        ]
+      },
+      "shape": "m{s:l[l[f|i|s]]|s:n}",
+      "tree": [
+        "m",
+        [
+          [
+            [
+              "s",
+              "lines"
+            ],
+            [
+              "l",
+              [
+                [
+                  "l",
+                  [
+                    [
+                      "s",
+                      "pen"
+                    ],
+                    [
+                      "i",
+                      "3"
+                    ],
+                    [
+                      "f",
+                      "3ff8000000000000"
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            [
+              "s",
+              "code"
+            ],
+            [
+              "n"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "canonical": "08000000000000000a436f6e6e656374696f6e",
+      "fingerprint": "79819a2e54c560f77fffd1623f92de2f",
+      "name": "an opaque object",
+      "shape": "o",
+      "tree": [
+        "o",
+        "Connection"
+      ]
+    }
+  ],
+  "fingerprint": "hex of the first 16 bytes of HMAC-SHA-256(key = salt, message = \"rl-probe-v1\" + 0x00 + canonical bytes)",
+  "refusals": [
+    {
+      "name": "not a tree",
+      "refused": "VALUE_MALFORMED",
+      "salt": "000102030405060708090a0b0c0d0e0f",
+      "tree_text": "{\"i\": 3}"
+    },
+    {
+      "name": "an unknown tag",
+      "refused": "VALUE_MALFORMED",
+      "salt": "000102030405060708090a0b0c0d0e0f",
+      "tree_text": "[\"z\", 1]"
+    },
+    {
+      "name": "an integer that is not decimal",
+      "refused": "VALUE_MALFORMED",
+      "salt": "000102030405060708090a0b0c0d0e0f",
+      "tree_text": "[\"i\", \"0x10\"]"
+    },
+    {
+      "name": "a salt too short",
+      "refused": "SALT_MALFORMED",
+      "salt": "00ff",
+      "tree_text": "[\"n\"]"
+    },
+    {
+      "name": "a salt that is not hex",
+      "refused": "SALT_MALFORMED",
+      "salt": "zz0102030405060708090a0b0c0d0e0f",
+      "tree_text": "[\"n\"]"
+    }
+  ],
+  "salt": "000102030405060708090a0b0c0d0e0f",
+  "version": 1
+}

@@ -1,0 +1,29 @@
+{
+  "about": "The closed list of a Trace's `action` — the named act. The real codes the core and trinity write, plus declared prefixes for the dynamic ones; every other code will be refused by name (ZDR_FIELD_REFUSED{Trace.action}). Read by the core's guard and by the language's analyser. The language draws four of them in French, after `!`: `drawn` maps its four names to their codes.",
+  "version": 1,
+  "drawn": {
+    "entrust": "skill_entrusted",
+    "settled": "friction_settled",
+    "taken_back": "hand_taken_back",
+    "published": "conduct_published"
+  },
+  "prefixes": ["flow_", "dispatch:", "mastery_", "gesture_"],
+  "codes": [
+    "ANCHORED", "PUBLISHED",
+    "PENDING", "REINFORCED", "PRUNED", "IMPLEMENTED", "SUPERSEDED",
+    "agenda_sealed", "arrival", "attribution", "attribution_answered", "attribution_proposed",
+    "baseline", "cabinet_shown", "canvas_sheet",
+    "conduct_drafted", "conduct_edited", "conduct_published", "conduct_replay_asked", "conduct_replay_claimed", "conduct_replay_done",
+    "consent", "contribution_ad_hoc_ab_ante", "crossroads_closed", "crossroads_opened",
+    "decision", "deliberation", "deliberation_done", "deliberation_gate",
+    "direction_signaled", "disagreement", "dispatch_outcome", "dossier_closed", "double_jev_bench", "drawing_audit",
+    "effect", "expected_set",
+    "friction", "friction_settled", "friction_solicited",
+    "gauges_aligned", "hand_taken_back", "idea_rose", "inconsistency", "intention", "joint", "lab",
+    "mastery_proposed", "proposer", "round_carried", "shadow_observation",
+    "skill_archived", "skill_emergent", "skill_entrusted", "skill_installed", "skill_modality_decided",
+    "skill_outdated", "skill_sealed", "skill_suspended", "skill_unarchived",
+    "solicitation_declined", "think_sealed", "traces_erased", "trust_delegation",
+    "unknown", "wall", "whatif_kept", "withdrawal"
+  ]
+}

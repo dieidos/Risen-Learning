@@ -1,0 +1,66 @@
+{
+  "schema": "kept-sign-in/1",
+  "about": "The kept sign-in: one entry, read alike by the three SDKs. The entry is named by account(endpoint, client_id) and holds access, refresh and client_id, never an address. The door is named by its origin (vectors/door-origin-v1.json): however written, one door, one entry. Each entry lives under a service of its own, keychain = [service, account] with service = \"risen-learning:\" + account: on Windows, the one target is the service's name.",
+  "cases": [
+    {
+      "endpoint": "https://ai.dieidos.io",
+      "client_id": "risen-learning-personal",
+      "account": "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+      "entry": "{\"access\": \"at-vector\", \"refresh\": \"rt-vector\", \"client_id\": \"risen-learning-personal\"}",
+      "access": "at-vector",
+      "refresh": "rt-vector",
+      "keychain": [
+        "risen-learning:sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+        "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a"
+      ]
+    },
+    {
+      "endpoint": "https://ai.dieidos.io",
+      "client_id": "risen-learning-personal",
+      "account": "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+      "entry": "{\"refresh\": \"rt-alone\", \"client_id\": \"risen-learning-personal\"}",
+      "access": "",
+      "refresh": "rt-alone",
+      "keychain": [
+        "risen-learning:sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+        "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a"
+      ]
+    },
+    {
+      "endpoint": "https://ai.dieidos.io/",
+      "client_id": "risen-learning-personal",
+      "account": "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+      "entry": "{\"access\": \"at-vector\", \"refresh\": \"rt-vector\", \"client_id\": \"risen-learning-personal\"}",
+      "access": "at-vector",
+      "refresh": "rt-vector",
+      "keychain": [
+        "risen-learning:sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+        "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a"
+      ]
+    },
+    {
+      "endpoint": "https://AI.Dieidos.IO:443",
+      "client_id": "risen-learning-personal",
+      "account": "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+      "entry": "{\"access\": \"at-vector\", \"refresh\": \"rt-vector\", \"client_id\": \"risen-learning-personal\"}",
+      "access": "at-vector",
+      "refresh": "rt-vector",
+      "keychain": [
+        "risen-learning:sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+        "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a"
+      ]
+    },
+    {
+      "endpoint": "https://ai.dieidos.io/mcp",
+      "client_id": "risen-learning-personal",
+      "account": "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+      "entry": "{\"access\": \"at-vector\", \"refresh\": \"rt-vector\", \"client_id\": \"risen-learning-personal\"}",
+      "access": "at-vector",
+      "refresh": "rt-vector",
+      "keychain": [
+        "risen-learning:sign-in-v1:0ec1ad8a9499fd157081be412b4b756a",
+        "sign-in-v1:0ec1ad8a9499fd157081be412b4b756a"
+      ]
+    }
+  ]
+}

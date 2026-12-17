@@ -1,0 +1,374 @@
+{
+  "about": "Risen Learning probes: the ledger of passages, the same in Python, TypeScript and Rust. Written by core (cargo run --example passages); never edited by hand.",
+  "ideas": {
+    "shop.to_csv": "a021d1ec1b861f28",
+    "shop.total": "fc771abea8622808"
+  },
+  "ledger": [
+    {
+      "args": [
+        "cb9101f1dbcc82dde146d8ccfc8beac2"
+      ],
+      "id": 1,
+      "idea": "608d3ac83fd1a5e2",
+      "input": "3ac8621b263fe150bf6c76d70837a5cc",
+      "input_shape": "l[m{s:l[]}]",
+      "output": "cb9101f1dbcc82dde146d8ccfc8beac2",
+      "output_shape": "m{s:l[]}",
+      "rank": 1,
+      "revision": "r1",
+      "state": "done",
+      "trial": "two lines",
+      "who": "u1"
+    },
+    {
+      "args": [
+        "17324163ea82ed586e0e93b51636a812"
+      ],
+      "change": "pr-412",
+      "id": 2,
+      "idea": "a021d1ec1b861f28",
+      "input": "1bc84e9fa5ddcc7f13861da84cfa511e",
+      "input_shape": "l[i]",
+      "output": "7d51b4a1ce8556153dcd309d3ee8dd07",
+      "output_shape": "o",
+      "rank": 1,
+      "revision": "r1",
+      "state": "failed",
+      "trial": "two lines",
+      "who": "u1"
+    },
+    {
+      "args": [
+        "17324163ea82ed586e0e93b51636a812"
+      ],
+      "change": "pr-412",
+      "id": 3,
+      "idea": "fc771abea8622808",
+      "input": "1bc84e9fa5ddcc7f13861da84cfa511e",
+      "input_shape": "l[i]",
+      "output": "a5026fef6a3a02d10cf1aa6df42b528c",
+      "output_shape": "f",
+      "parent": 2,
+      "rank": 1,
+      "revision": "r1",
+      "state": "done",
+      "trial": "two lines",
+      "who": "u1"
+    },
+    {
+      "args": [
+        "17324163ea82ed586e0e93b51636a812"
+      ],
+      "id": 4,
+      "idea": "fc771abea8622808",
+      "input": "1bc84e9fa5ddcc7f13861da84cfa511e",
+      "input_shape": "l[i]",
+      "rank": 2,
+      "state": "cancelled"
+    },
+    {
+      "args": [
+        "1eb10e68ddd1449f1435a6c3a708f435"
+      ],
+      "id": 5,
+      "idea": "fc771abea8622808",
+      "input": "f3b744f0bb3eb410b91ffd3785d51723",
+      "input_shape": "l[i]",
+      "output": "80c1df556cac7b7498959fddb3ec478d",
+      "output_shape": "i",
+      "rank": 3,
+      "signalled": true,
+      "state": "done",
+      "trial": "the sign"
+    },
+    {
+      "again": 5,
+      "args": [
+        "1eb10e68ddd1449f1435a6c3a708f435"
+      ],
+      "id": 6,
+      "idea": "fc771abea8622808",
+      "input": "f3b744f0bb3eb410b91ffd3785d51723",
+      "input_shape": "l[i]",
+      "output": "80c1df556cac7b7498959fddb3ec478d",
+      "output_shape": "i",
+      "rank": 4,
+      "state": "done",
+      "trial": "the sign"
+    }
+  ],
+  "refusals": [
+    {
+      "context": {
+        "parent": 9
+      },
+      "do": "enter",
+      "input": [
+        "n"
+      ],
+      "key": "k",
+      "name": "a parent that does not exist",
+      "refused": "PASSAGE_UNKNOWN"
+    },
+    {
+      "do": "leave",
+      "id": 9,
+      "name": "a passage that does not exist",
+      "refused": "PASSAGE_UNKNOWN",
+      "state": "done"
+    },
+    {
+      "do": "leave",
+      "id": 1,
+      "name": "a passage ends once",
+      "refused": "PASSAGE_STATE",
+      "state": "done"
+    },
+    {
+      "do": "leave",
+      "id": 4,
+      "name": "never back to pending",
+      "refused": "PASSAGE_STATE",
+      "state": "pending"
+    },
+    {
+      "context": {
+        "name": "Alice"
+      },
+      "do": "enter",
+      "input": [
+        "n"
+      ],
+      "key": "k",
+      "name": "a context with an unknown fact",
+      "refused": "CONTEXT_MALFORMED"
+    },
+    {
+      "do": "signal",
+      "id": 1,
+      "name": "a sign after the passage ended",
+      "refused": "PASSAGE_STATE"
+    },
+    {
+      "context": {
+        "again": 1
+      },
+      "do": "enter",
+      "input": [
+        "n"
+      ],
+      "key": "shop.load_order",
+      "name": "running again what made no sign",
+      "refused": "PASSAGE_STATE"
+    },
+    {
+      "context": {
+        "again": 5
+      },
+      "do": "enter",
+      "input": [
+        "n"
+      ],
+      "key": "shop.to_csv",
+      "name": "running again by another Idea",
+      "refused": "PASSAGE_STATE"
+    },
+    {
+      "context": {
+        "again": 5
+      },
+      "do": "enter",
+      "input": [
+        "n"
+      ],
+      "key": "shop.total",
+      "name": "running again twice",
+      "refused": "PASSAGE_STATE"
+    }
+  ],
+  "salt": "000102030405060708090a0b0c0d0e0f",
+  "steps": [
+    {
+      "context": {
+        "revision": "r1",
+        "trial": "two lines",
+        "who": "u1"
+      },
+      "do": "enter",
+      "input": [
+        "l",
+        [
+          [
+            "m",
+            [
+              [
+                [
+                  "s",
+                  "lines"
+                ],
+                [
+                  "l",
+                  []
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "key": "shop.load_order"
+    },
+    {
+      "do": "leave",
+      "id": 1,
+      "output": [
+        "m",
+        [
+          [
+            [
+              "s",
+              "lines"
+            ],
+            [
+              "l",
+              []
+            ]
+          ]
+        ]
+      ],
+      "state": "done"
+    },
+    {
+      "context": {
+        "change": "pr-412",
+        "revision": "r1",
+        "trial": "two lines",
+        "who": "u1"
+      },
+      "do": "enter",
+      "input": [
+        "l",
+        [
+          [
+            "i",
+            "3"
+          ]
+        ]
+      ],
+      "key": "shop.to_csv"
+    },
+    {
+      "context": {
+        "change": "pr-412",
+        "parent": 2,
+        "revision": "r1",
+        "trial": "two lines",
+        "who": "u1"
+      },
+      "do": "enter",
+      "input": [
+        "l",
+        [
+          [
+            "i",
+            "3"
+          ]
+        ]
+      ],
+      "key": "shop.total"
+    },
+    {
+      "do": "leave",
+      "id": 3,
+      "output": [
+        "f",
+        "4021000000000000"
+      ],
+      "state": "done"
+    },
+    {
+      "do": "leave",
+      "id": 2,
+      "output": [
+        "o",
+        "ValueError"
+      ],
+      "state": "failed"
+    },
+    {
+      "context": {},
+      "do": "enter",
+      "input": [
+        "l",
+        [
+          [
+            "i",
+            "3"
+          ]
+        ]
+      ],
+      "key": "shop.total"
+    },
+    {
+      "do": "leave",
+      "id": 4,
+      "state": "cancelled"
+    },
+    {
+      "context": {
+        "trial": "the sign"
+      },
+      "do": "enter",
+      "input": [
+        "l",
+        [
+          [
+            "i",
+            "5"
+          ]
+        ]
+      ],
+      "key": "shop.total"
+    },
+    {
+      "do": "signal",
+      "id": 5
+    },
+    {
+      "do": "leave",
+      "id": 5,
+      "output": [
+        "i",
+        "10"
+      ],
+      "state": "done"
+    },
+    {
+      "context": {
+        "again": 5,
+        "trial": "the sign"
+      },
+      "do": "enter",
+      "input": [
+        "l",
+        [
+          [
+            "i",
+            "5"
+          ]
+        ]
+      ],
+      "key": "shop.total"
+    },
+    {
+      "do": "leave",
+      "id": 6,
+      "output": [
+        "i",
+        "10"
+      ],
+      "state": "done"
+    }
+  ],
+  "version": 1
+}

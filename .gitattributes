@@ -1,0 +1,4 @@
+# Preserve the published checksums on every checkout.
+*.csv text eol=lf
+*.scip binary
+*.scip.sum text eol=lf

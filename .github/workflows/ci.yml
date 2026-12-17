@@ -1,0 +1,190 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc  # Rust
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
+      - name: Workspace tests (dieidos, the probes' core, risen-learning)
+        run: cargo test --workspace --locked
+      - name: Run all four Rust examples with call observation enabled
+        env:
+          RUSTFLAGS: "-C instrument-coverage"
+          LLVM_PROFILE_FILE: /dev/null
+        run: |
+          cargo test --locked -p risen-learning --features observe --lib observe::tests
+          cargo test --locked -p risen-learning --features observe --test observe --test hello_dev_shop --test hello_dev_accounts --test hello_dts_iris --test hello_dts_har -- --nocapture
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc  # Rust
+        with:
+          toolchain: "1.100.1"
+      - name: Install the Dieidos Language binding and the SDK (its compiled core built by maturin)
+        run: |
+          python -m pip install --upgrade pip maturin==1.16.0 pytest==9.2.0 numpy==2.5.5
+          python -m pip install ./dieidos/python
+          # editable: maturin builds the compiled core beside the sources, which the tests run from
+          python -m pip install -e ./python
+      - name: SDK
+        working-directory: python
+        run: |
+          python -m pytest -q -p no:cacheprovider
+          python -m pytest -q -p no:cacheprovider hello_dev_shop.py hello_dev_accounts.py
+      - name: SDK, the suites written as scripts (each prints its checks, exits 1 on a FAIL)
+        working-directory: python
+        run: for t in test_client test_login test_post test_traces; do python -X utf8 $t.py || exit 1; done
+
+  native-rust-examples:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+      - name: Four Rust journeys with the local test service
+        run: |
+          uname -sm
+          cargo test --locked -p risen-learning --test hello_dev_shop --test hello_dev_accounts --test hello_dts_iris --test hello_dts_har
+          RUSTFLAGS="-C instrument-coverage" cargo build --locked -p risen-learning --features observe --example hello_dev_accounts
+          target/debug/examples/hello_dev_accounts --handoff agent-a
+          cp accounts-rust/.risen-learning/map.json accounts-before.json
+          target/debug/examples/hello_dev_accounts --handoff agent-b
+          cmp accounts-before.json accounts-rust/.risen-learning/map.json
+
+  node-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04-arm, windows-latest, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc  # Rust
+        with:
+          toolchain: "1.100.1"
+      - name: Compile the Node-API binding and check its exports
+        working-directory: typescript
+        shell: bash
+        run: |
+          npm run build:native
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: binding-${{ matrix.os }}
+          path: typescript/native/*.node
+          if-no-files-found: error
+
+  typescript:
+    needs: node-native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: binding-*
+          merge-multiple: true
+          path: typescript/native
+      - name: Test and pack the native SDK
+        working-directory: typescript
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node build-native.js --check
+          npm run build
+          npm test
+          for target in linux-x64 linux-arm64 win32-x64 darwin-x64 darwin-arm64; do test -s "native/$target.node"; done
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: node-sdk
+          path: ${{ runner.temp }}/risen-learning-*.tgz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: node-journey-tests
+          path: |
+            typescript/dist/test
+            vectors
+          if-no-files-found: error
+
+  node-install:
+    needs: typescript
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04-arm, windows-latest, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: node-sdk
+      - name: Install the archive and prepare a question offline
+        shell: bash
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund ./risen-learning-*.tgz
+          node -e "globalThis.WebAssembly = undefined; require('./node_modules/risen-learning/dist/src/native.js').loadNative()"
+          test ! -e node_modules/risen-learning/wasm
+          for name in shop accounts iris har; do test -s "node_modules/risen-learning/dist/hello/$name.js"; done
+          node node_modules/risen-learning/dist/hello/shop.js --handoff agent-a
+          node node_modules/risen-learning/dist/hello/shop.js --handoff agent-b
+          npx --offline risen-learning hello accounts --handoff agent-a
+          cp accounts-node/.risen-learning/map.json accounts-before.json
+          npx --offline risen-learning hello accounts --handoff agent-b
+          cmp accounts-before.json accounts-node/.risen-learning/map.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: node-journey-tests
+          path: harness
+      - name: Run the four installed journeys against the local test service
+        shell: bash
+        run: |
+          node -p "process.platform + ' ' + process.arch"
+          cp -R harness/vectors node_modules/
+          cp -R harness/typescript/dist/test node_modules/risen-learning/dist/
+          cd node_modules/risen-learning
+          for h in shop accounts iris har; do
+            node -r ./dist/test/no-post.js dist/test/stand_in_run.js "../hello/$h.js"
+          done

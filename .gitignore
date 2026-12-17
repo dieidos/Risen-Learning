@@ -1,0 +1,30 @@
+# build products
+target/
+dist/
+node_modules/
+typescript/native/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+*.whl
+# Keep the TypeScript build lock in Git. npm excludes it from published packages.
+package-lock.json
+!/typescript/package-lock.json
+# the Hello World: the salt its Map makes (the SDK's index is committed, with its digests, index.scip.sum)
+.risen-learning/salt
+# local secrets and environment
+.env
+.env.*
+*.pem
+*.key
+# editors and OS
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

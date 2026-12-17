@@ -1,0 +1,180 @@
+{
+  "version": 3,
+  "comment": "Dieidos parity vectors, v3 (14/11/2026, « Block pour les 144 »): v2 in today's forms (`|d|=12` for the old `|d| = ⇅θd`, a blank line after `[vocabulaire]`, `tour:+1` for a turn kept), the refusals by the code the analysis gives (one judge), and apart, under `not_in_oracle`, the guardian's refusals the oracle of « Langage Dieidos » does not hold yet. v1 and v2 stay frozen, for the old path.",
+  "pangram": {
+    "glyph": "[cœur] [cabinet c] [rang 6] [empreinte 9f2c41d0] [clé k1-ed]\n          Ⓨa ⊐s«Révision de contrat»:3 Ⓣi«Contrôle interne»\n          Ⓨa ⇆t1:3 Ⓣi ⊐s =2\n          Ⓨb ⇆t4:7!entrust △f\n          △f Ⓨa Ⓨb Ⓣi ⊐s\n          Ⓣi ⇅θ ▽m«Buts»\n          Ⓨa ⇅θa ▽m Ⓣi\n          Ⓣi ⊏p\n¶t1       « Premier jet envoyé. »\n[trinity → cœur] [cabinet c]   ? ⇆? Ⓣi\n[trinity ⇢ cœur ≤50/10min] [cabinet c]   ? ⇆? Ⓣi\n[moteur → cœur]\n          Ⓨa Ⓣi ▽m:sûr(1,3) ▽m2:à-voir ▽m3:sûr(0,2) ▽m4:à-voir(2,4)@refused_p,ceiling ▽m5:silence@nothing_elected ▽m6:indisponible@outage\n          Ⓨa ⇆:3 Ⓣi sûr(1,3)\n[humain h → trinity]   ✓\n[cœur] [cabinet c]   Ⓨa ⇆t6:3 Ⓣi ✓h\n",
+    "keyboard": "[coeur] [cabinet c] [rang 6] [empreinte 9f2c41d0] [cle k1-ed]\n          (Y)a -]s\"Révision de contrat\":3 (T)i\"Contrôle interne\"\n          (Y)a <>t1:3 (T)i -]s =2\n          (Y)b <>t4:7!entrust /\\f\n          /\\f (Y)a (Y)b (T)i -]s\n          (T)i ^v'th \\/m\"Buts\"\n          (Y)a ^v'tha \\/m (T)i\n          (T)i [-p\n##t1      « Premier jet envoyé. »\n[trinity -> coeur] [cabinet c]   ? <>? (T)i\n[trinity ~> coeur <=50/10min] [cabinet c]   ? <>? (T)i\n[moteur -> coeur]\n          (Y)a (T)i \\/m:sure(1,3) \\/m2:to_see \\/m3:sure(0,2) \\/m4:to_see(2,4)@refused_p,ceiling \\/m5:silence@nothing_elected \\/m6:unreadable@outage\n          (Y)a <>:3 (T)i sure(1,3)\n[humain h -> trinity]   +\n[coeur] [cabinet c]   (Y)a <>t6:3 (T)i +h\n"
+  },
+  "blocks": {
+    "scenario": "[cœur] [plateforme]   ▽m«Buts» Ⓣi«Contrôle interne» Ⓣi2«Clôture annuelle»\n[cœur] [cabinet c]\n          Ⓨa ⊐s«Révision de contrat»:3 Ⓣi\n          Ⓣi ⇅θ ▽m\n          Ⓣi2 ⇅θ2 ▽m\n          Ⓨa ⇅θa ▽m Ⓣi\n          Ⓨa ⇆t1:3 Ⓣi ⊐s =2\n          Ⓨa ⇆t2:3 Ⓣi ⊐s\n[cœur] [cabinet c] [dossier d]   Ⓨb ⇆t5:8 Ⓣi2 ⇆t1\n[cœur] [cabinet c]\n          Ⓨa ⇆t3:3 Ⓣi ⊐s\n          Ⓨb ⇆t4:7 △f\n          △f Ⓨa Ⓨb Ⓨe Ⓣi ⊐s\n          Ⓣi ⊏p\n          |d|=12\n",
+    "vocabulary": "[vocabulaire]  Ⓨ robot · Ⓣ tâche · ⇆ manœuvre · ⊐ compétence · ⇅ tolérance\n\n[cœur] [cabinet c]   Ⓨr1 ⇆g4:8 Ⓣsoudure\n",
+    "pocket_turn": "[local] [tour u7]\n          ▽goals ⇆:3 tour:+1\n          ▽means ⇆:5\n¶u7       « Relire le contrat avant midi »\n",
+    "public": "[vous → service] [équipe e]   ? ⇆? Ⓣi\n[service] [équipe e]   Ⓨa ⇆t1:3 Ⓣi ⊐s =2\n",
+    "receipt_seal_only": "[service] [empreinte 9f2c41d0aa] [clé ed25519-0a1b2c3d4e5f6a7b]\n"
+  },
+  "refusals": [
+    {
+      "code": "LINE_REFUSED",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆t1:3 Ⓣi %\n"
+    },
+    {
+      "code": "EDGE_PAIR_REFUSED",
+      "text": "[cœur] [cabinet c]   Ⓣi ⇆t1:3 Ⓣj\n"
+    },
+    {
+      "code": "ZDR_FIELD_REFUSED",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆t1:3!rewrite Ⓣi\n"
+    },
+    {
+      "code": "ACTION_OUT_OF_RANGE",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆t1:13 Ⓣi\n"
+    },
+    {
+      "code": "ACTION_OUT_OF_RANGE",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆t1:α Ⓣi\n"
+    },
+    {
+      "code": "DEGREE_OUT_OF_RANGE",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆t1:3 Ⓣi =5\n"
+    },
+    {
+      "code": "NAME_CONFLICT",
+      "text": "[cœur] [cabinet c]\n          Ⓨa ⇆t1:3 Ⓣi«Contrôle interne»\n          Ⓨa ⇆t2:3 Ⓣi«Clôture annuelle»\n"
+    },
+    {
+      "code": "CALL_PATH_REFUSED",
+      "text": "[moteur → trinity] [cabinet c]   Ⓨa Ⓣi ?\n"
+    },
+    {
+      "code": "CALL_PATH_REFUSED",
+      "text": "[trinity → poste] [cabinet c]   ? ⇆? Ⓣi\n"
+    },
+    {
+      "code": "LISTEN_UNBOUNDED",
+      "text": "[trinity ⇢ cœur] [cabinet c]   ? ⇆? Ⓣi\n"
+    },
+    {
+      "code": "ENGINE_OUTPUT_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa ⇆t1:3 Ⓣi\n"
+    },
+    {
+      "code": "REASON_ORDER",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:sûr(3,1)\n"
+    },
+    {
+      "code": "REASON_MISSING",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:sûr\n"
+    },
+    {
+      "code": "LINE_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:main-levée\n"
+    },
+    {
+      "code": "LINE_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:silence(1,3)\n"
+    },
+    {
+      "code": "SI_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:sûr(1,3)@ceiling\n"
+    },
+    {
+      "code": "REASON_ORDER",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir(2,4)@ceiling,refused_p\n"
+    },
+    {
+      "code": "REASON_ORDER",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir(2,4)@refused,ceiling\n"
+    },
+    {
+      "code": "REASON_MISSING",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir@refused_p\n"
+    },
+    {
+      "code": "REASON_MISSING",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:silence\n"
+    },
+    {
+      "code": "REASON_MISSING",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:indisponible\n"
+    },
+    {
+      "code": "LINE_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:indisponible@nothing_elected\n"
+    },
+    {
+      "code": "LINE_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:silence@outage\n"
+    },
+    {
+      "code": "LINE_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:indisponible(1,3)@outage\n"
+    },
+    {
+      "code": "REASON_MISSING",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir@nothing_elected\n"
+    },
+    {
+      "code": "LINE_REFUSED",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:silence@refused\n"
+    },
+    {
+      "code": "REASON_ORDER",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir(2,4)@refused_p,refused_p\n"
+    },
+    {
+      "code": "REASON_ORDER",
+      "text": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir(2,4)@raised_hand\n"
+    },
+    {
+      "code": "REGISTER_MIXED",
+      "text": "[trinity → cœur] [cabinet c]   ? ⇆? Ⓣi\n[vous → service] [équipe c]   ? ⇆? Ⓣi\n"
+    },
+    {
+      "code": "NAME_INVALID",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆t1:3 Ⓣi«Contrôle interne\n"
+    },
+    {
+      "code": "LOCAL_ONLY",
+      "text": "[cœur] [cabinet c]   ▽goals ⇆:3 ✓\n"
+    }
+  ],
+  "aliases": [
+    {
+      "comment": "7.0.0 (« Mains levées »): an old line's raised hand is READ as « Peut-être, si… » with the source `refused`, and never written again.",
+      "read": "[moteur → cœur]   Ⓨa Ⓣi ▽m:main-levée(2,4)\n",
+      "keyboard": "[moteur -> coeur]   (Y)a (T)i \\/m:raised_hand(2,4)\n",
+      "written": "[moteur → cœur]   Ⓨa Ⓣi ▽m:à-voir(2,4)@refused\n",
+      "source": [
+        "refused"
+      ]
+    }
+  ],
+  "judge": [
+    {
+      "code": "LOCAL_ONLY",
+      "text": "[local] [tour u7]\n          ▽goals ⇆:3 tour:+1\n          ▽means ⇆:5\n¶u7       « Relire le contrat avant midi »\n"
+    }
+  ],
+  "not_in_oracle": [
+    {
+      "code_v2": "ZCDR_FIELD_REFUSED",
+      "text": "[cœur] [cabinet c]   Ⓣi ⇅θ:3 ▽m\n"
+    },
+    {
+      "code_v2": "CROSS_CABINET",
+      "text": "[cœur] [cabinet c] [cabinet k]   Ⓨa ⇆t1:3 Ⓣi\n"
+    },
+    {
+      "code_v2": "CALL_PATH_REFUSED",
+      "text": "[trinity] [cabinet c]   Ⓨa ⇆t1:3 Ⓣi\n"
+    },
+    {
+      "code_v2": "PROPOSAL_NOT_VALIDATED",
+      "text": "[cœur] [cabinet c]   Ⓨa ⇆:3 Ⓣi\n"
+    },
+    {
+      "code_v2": "REGISTER_MIXED",
+      "text": "[vous → service] [cabinet c]   ? ⇆? Ⓣi\n"
+    }
+  ]
+}

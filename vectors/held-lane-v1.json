@@ -1,0 +1,11 @@
+{
+ "comment": "One held path, the same in the three SDKs: its file name (HMAC under the HKDF sub-key rl-rest-v1/name) and its sealed content (AES-256-GCM under rl-rest-v1/seal, nonce 00..0b).",
+ "key": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+ "url": "http://127.0.0.1:1/mcp",
+ "session": "notes",
+ "token": "alice",
+ "idea": "i",
+ "name": "ccf4d3f404e5572ec62975fdf61d43ce",
+ "plain": "{\"aimer\": \"QUE=\", \"tag\": \"t\"}",
+ "sealed_hex": "01000102030405060708090a0b846d216550bc16b4667f211fe30acc0bd9ad6482efa52e7ffef609cf43392bfb663acecadf4392b5950d4dcbce"
+}

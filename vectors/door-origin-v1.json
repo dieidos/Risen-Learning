@@ -1,0 +1,116 @@
+{
+  "schema": "door-origin/1",
+  "about": "The door's normalised origin (scheme, host, port; the default port left out; host in lower case; IPv6 in brackets), the one name under which the three SDKs keep anything for a door. `checked`: RISEN_LEARNING_URL accepted (its origin) or refused DOOR_REFUSED (null): https, or http on 127.0.0.1 / [::1] alone; an ASCII host; no credentials, path, query or fragment. `held_lanes.endpoints`: doors whose held paths, for one session, token and Idea, are named apart (the door is in the file's name); the at-rest key is the machine's one key.",
+  "origins": [
+    {
+      "endpoint": "https://ai.dieidos.io",
+      "origin": "https://ai.dieidos.io"
+    },
+    {
+      "endpoint": "https://ai.dieidos.io/",
+      "origin": "https://ai.dieidos.io"
+    },
+    {
+      "endpoint": "https://AI.Dieidos.IO:443",
+      "origin": "https://ai.dieidos.io"
+    },
+    {
+      "endpoint": "https://ai.dieidos.io/mcp",
+      "origin": "https://ai.dieidos.io"
+    },
+    {
+      "endpoint": "https://staging.example.test:8443/",
+      "origin": "https://staging.example.test:8443"
+    },
+    {
+      "endpoint": "http://127.0.0.1:18835",
+      "origin": "http://127.0.0.1:18835"
+    },
+    {
+      "endpoint": "http://127.0.0.1:80",
+      "origin": "http://127.0.0.1"
+    },
+    {
+      "endpoint": "http://[::1]:18835/",
+      "origin": "http://[::1]:18835"
+    },
+    {
+      "endpoint": "HTTP://127.0.0.1:18835",
+      "origin": "http://127.0.0.1:18835"
+    }
+  ],
+  "checked": [
+    {
+      "url": "https://ai.dieidos.io",
+      "door": "https://ai.dieidos.io"
+    },
+    {
+      "url": "https://Staging.Example.test/",
+      "door": "https://staging.example.test"
+    },
+    {
+      "url": "https://example.test:443",
+      "door": "https://example.test"
+    },
+    {
+      "url": "http://127.0.0.1:18835",
+      "door": "http://127.0.0.1:18835"
+    },
+    {
+      "url": "http://[::1]:18835/",
+      "door": "http://[::1]:18835"
+    },
+    {
+      "url": "http://localhost:18835",
+      "door": null
+    },
+    {
+      "url": "http://example.test",
+      "door": null
+    },
+    {
+      "url": "ftp://127.0.0.1:1",
+      "door": null
+    },
+    {
+      "url": "https://u:p@example.test",
+      "door": null
+    },
+    {
+      "url": "https://example.test/mcp",
+      "door": null
+    },
+    {
+      "url": "https://example.test/?a=1",
+      "door": null
+    },
+    {
+      "url": "https://example.test/#x",
+      "door": null
+    },
+    {
+      "url": "http://127.0.0.2:1",
+      "door": null
+    },
+    {
+      "url": "not an address",
+      "door": null
+    },
+    {
+      "url": "https://",
+      "door": null
+    },
+    {
+      "url": "https://bücher.example",
+      "door": null
+    }
+  ],
+  "held_lanes": {
+    "endpoints": [
+      "https://ai.dieidos.io",
+      "http://127.0.0.1:18835",
+      "http://127.0.0.1:18836",
+      "https://staging.example.test"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "risen-learning-node"
+version = "0.1.1"
+license = "Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rl_core = { package = "risen-learning-core", path = ".." }
+lang = { package = "dieidos", path = "../../dieidos", default-features = false }
+serde_json = "1"
+napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+strip = "symbols"
+
+[workspace]

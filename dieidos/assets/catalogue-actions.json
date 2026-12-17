@@ -1,0 +1,46 @@
+{
+  "about": "The core's catalogue of acts, frozen for the crate (O33): what undoes each act. Remade by tools/freeze_catalogue.py, never by hand.",
+  "source": "the core's catalogue of actions",
+  "fingerprint": "fad1bee8f0d650e8870086175e0ab3ffd9356626c25f983f101e9439be3f6f04",
+  "acts": {
+    "cage.context": {
+      "nothing_to_undo": true
+    },
+    "cage.list": {
+      "nothing_to_undo": true
+    },
+    "cage.read": {
+      "nothing_to_undo": true
+    },
+    "cage.remove_output": {
+      "compensation_due": true
+    },
+    "cage.watch": {
+      "nothing_to_undo": true
+    },
+    "cage.write": {
+      "compensation": "cage.remove_output"
+    },
+    "dir.list": {
+      "nothing_to_undo": true
+    },
+    "dir.list.win": {
+      "nothing_to_undo": true
+    },
+    "file.show": {
+      "nothing_to_undo": true
+    },
+    "file.show.win": {
+      "nothing_to_undo": true
+    },
+    "skill.install": {
+      "compensation_due": true
+    },
+    "skill.inventory": {
+      "nothing_to_undo": true
+    },
+    "skill.run": {
+      "compensation_due": true
+    }
+  }
+}

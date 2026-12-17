@@ -1,0 +1,54 @@
+[package]
+name = "risen-learning"
+version = "0.1.1"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/dieidos/Risen-Learning"
+homepage = "https://risen-learning.com"
+documentation = "https://github.com/dieidos/Risen-Learning/tree/main/docs"
+readme = "README.md"
+exclude = ["/index.scip", "/index.scip.sum"]
+description = "A shared Blackboard for AI agents: map what your tests call, catch skipped checks, and share signed evaluation results."
+keywords = ["ai-agents", "blackboard", "testing", "model-evaluation", "human-in-the-loop"]
+categories = ["development-tools::testing", "science"]
+
+[dependencies]
+miniz_oxide = { version = "0.9.1", optional = true }
+async-channel = "2.5"
+serde_json = "1"
+ureq = { version = "2.12", features = ["json"] }
+# `Client::login` (the service's OAuth): already under ureq — PKCE's SHA-256 and randomness, the base64url, the URL
+ring = "0.17"
+base64 = "0.22"
+# a person's own paths held on this machine, what opens them in the secure store — optional (feature `secure-store`):
+# on Linux it needs libdbus, and a server that holds no personal path need not build it
+keyring = { version = "3.6.3", optional = true, default-features = false, features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+url = "2"
+# the one Dieidos analyser: a receipt in lines, the short API
+dieidos = { workspace = true }
+# the probes' core: fingerprints, passages and the Map, the same code under the three languages
+risen-learning-core = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# O_NOFOLLOW for the doors file, read without following a link (already under ring)
+libc = "0.2"
+
+[features]
+# the secure store for the held personal paths; without it they are refused SECURE_STORE_UNAVAILABLE
+secure-store = ["dep:keyring"]
+# observe the calls around the probes: with RUSTFLAGS="-C instrument-coverage" only (src/observe.rs)
+observe = ["dep:miniz_oxide"]
+
+# The developer Hello Worlds play the contradiction, which only an instrumented build sees:
+#     RUSTFLAGS="-C instrument-coverage" cargo run --example hello_dev_shop --features secure-store,observe
+[[example]]
+name = "hello_dev_shop"
+required-features = ["observe"]
+
+[[example]]
+name = "hello_dev_accounts"
+required-features = ["observe"]
+
+[[example]]
+name = "hello_dev_world"
+required-features = ["observe"]

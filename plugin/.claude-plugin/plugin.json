@@ -1,0 +1,21 @@
+{
+  "name": "dieidos",
+  "displayName": "dieidos",
+  "version": "1.8.4",
+  "description": "Turn enterprise knowledge into agentic power. ⚡ Actions ⇄ 🧠 Skills ⇄ 🤖 Delegation. dieidos turns your teams' actions into governed Skills; use after use, the AI learns whom to entrust them to.",
+  "author": {
+    "name": "dieidos",
+    "url": "https://dieidos.io"
+  },
+  "homepage": "https://dieidos.io",
+  "privacyPolicyUrl": "https://risen-learning.com/privacy/",
+  "license": "LicenseRef-dieidos-proprietary",
+  "keywords": [
+    "knowledge-management",
+    "workflow-automation",
+    "team-collaboration",
+    "skill-delegation",
+    "ai-governance"
+  ],
+  "icon": "./assets/icon.png"
+}

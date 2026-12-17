@@ -1,0 +1,173 @@
+{
+ "about": "The Dieidos pangram (language § 1.5) as the facts its lines are drawn from: the eight symbols, an instance name, an Action, a degree, a hole, a listening, a validation and a facing text. α, β and γ are the Actions 3, 8 and 7. The hole and the listening are requests, not lines: they carry no facts, and are drawn from the request itself. Every render must pass lines → drawing → lines on it.",
+ "receipts": [
+  {
+   "keeper": {
+    "seq": 0,
+    "collection": "modality",
+    "rank": 0,
+    "print": "4d614ccdf7ebe19b28fdb4097fa13aad769f363ea8f193c6a4e9fb3d025eeb78",
+    "table": "Modality",
+    "op": "put",
+    "fields": {
+     "id": "m"
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 1,
+    "collection": "idea",
+    "rank": 0,
+    "print": "7583fd1b1657b9941e80104bda4724ef7ba245379b9bced649238607f679c247",
+    "table": "Idea",
+    "op": "put",
+    "fields": {
+     "id": "i",
+     "modality": "m"
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 2,
+    "collection": "skill",
+    "rank": 0,
+    "print": "35b0fc5f09318914145404b644f304ab7336c3916720b3674021b053cbe4656e",
+    "table": "Skill",
+    "op": "put",
+    "fields": {
+     "id": "s",
+     "agent_id": "a",
+     "idea_id": "i",
+     "verb_id": "3"
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 3,
+    "collection": "trace",
+    "rank": 0,
+    "print": "a851643f3b1ea5c08c7afda584c027578542eaae2deef01749c566e7418cb3aa",
+    "table": "Trace",
+    "op": "put",
+    "fields": {
+     "id": "t1",
+     "agent_id": "a",
+     "idea_id": "i",
+     "skill_id": "s",
+     "verb_id": "3",
+     "threshold": 2,
+     "facing": "Premier jet envoyé."
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 4,
+    "collection": "trace",
+    "rank": 1,
+    "print": "f2b37e5cc56fcac3fbb8a963da18b67a76937c842c5d7e8b4b3d4c8b42939aca",
+    "table": "Trace",
+    "op": "put",
+    "fields": {
+     "id": "t4",
+     "agent_id": "b",
+     "verb_id": "7"
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 5,
+    "collection": "friction",
+    "rank": 0,
+    "print": "aaa5c600e800d1332c3ff127626299ed4faa1cec13b4e4b2371ff1f0c2b550f8",
+    "table": "Friction",
+    "op": "put",
+    "fields": {
+     "id": "f",
+     "agent_ids": [
+      "a",
+      "b"
+     ],
+     "idea_id": "i",
+     "skill_ids": [
+      "s"
+     ],
+     "trace_ids": [
+      "t4"
+     ]
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 6,
+    "collection": "threshold",
+    "rank": 0,
+    "print": "421cfd6d18e529a746a238fb86482bbcdbd5db04615c56e61e55188cdec27f53",
+    "table": "REL:MEASURES",
+    "op": "put",
+    "fields": {
+     "id": "i:m",
+     "idea_id": "i",
+     "modality": "m"
+    }
+   }
+  },
+  {
+   "keeper": {
+    "seq": 7,
+    "collection": "perspective",
+    "rank": 0,
+    "print": "40a30df339bc9792fcee0356a90f8c8606205f4982cefe445761d6f82bf1d272",
+    "table": "perspective",
+    "op": "put",
+    "fields": {
+     "id": "p",
+     "idea_id": "i"
+    }
+   }
+  },
+  {
+   "engine": {
+    "seal": {
+     "word": "verified"
+    },
+    "attested": {
+     "kind": "emergence",
+     "version": 4,
+     "signer_id": "k4-ed25519",
+     "seal": "0b88f6f4fb793e3122b58a1e9d35588729aaab3da320c137bba7dcf28635e475aea78d63ec32e147eac34557852b8659171306b70fdd0f5bad86538f42b08629",
+     "act_digests": {
+      "capa": "b398eff2ffc06d183291fb72c0867eb002847dde74fd7ce7b8290f672a6816dd",
+      "trace": "89d953bae128b9f398b4723a829b1825510c175e561e944966367d43ba341ba7"
+     }
+    }
+   },
+   "keeper": {
+    "seq": 8,
+    "collection": "trace",
+    "rank": 2,
+    "print": "d2f7a2172bfca9b08ea2fbc43a6cfbe45d316aef00052bf6cb2aa9752c1ab7e7",
+    "table": "Trace",
+    "op": "put",
+    "fields": {
+     "id": "t6",
+     "agent_id": "a",
+     "idea_id": "i",
+     "verb_id": "3",
+     "validated_by": "h",
+     "act_seal": "0b88f6f4fb793e3122b58a1e9d35588729aaab3da320c137bba7dcf28635e475aea78d63ec32e147eac34557852b8659171306b70fdd0f5bad86538f42b08629"
+    }
+   },
+   "joined_by": "0b88f6f4fb793e3122b58a1e9d35588729aaab3da320c137bba7dcf28635e475aea78d63ec32e147eac34557852b8659171306b70fdd0f5bad86538f42b08629"
+  }
+ ],
+ "names": {
+  "s": "Révision de contrat",
+  "i": "Contrôle interne"
+ }
+}
