@@ -150,6 +150,16 @@ function main() {
     writeFileSync(shopJs, lfJs);
     writeFileSync(shopJs, readFileSync(shopJs, "utf8") + "\n// changed\n");
     check("F.2: changed content: write it again", String(new Board("t", { root: dir }).draw()).includes("older than the code"));
+    // verification of (F2): beside the digests, a module come since, or a file the index read that is gone
+    const older = () => String(new Board("t", { root: dir }).draw()).includes("older than the code");
+    writeFileSync(shopJs, lfJs);
+    check("F.2: as written again: the index holds", !older());
+    writeFileSync(join(dir, "legacy.js"), "exports.migrate = () => 1;\n");
+    check("a module come since: write it again", older());
+    unlinkSync(join(dir, "legacy.js"));
+    unlinkSync(shopJs);
+    check("a file the index read, gone: write it again", older());
+    writeFileSync(shopJs, lfJs);
     unlinkSync(join(dir, "index.scip.sum"));
     unlinkSync(join(dir, "index.scip"));
     check("a repository without an index is said", String(new Board("t", { root: dir }).draw()).includes("no index.scip"));

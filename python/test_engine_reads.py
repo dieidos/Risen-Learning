@@ -12,6 +12,7 @@ from risen_learning import client, mapping
 from risen_learning.ideas import Board, use_idea
 from risen_learning.mapping import Simulation
 from test_code import shop
+from test_dead_kept_sign_in import _keep, chain  # noqa: F401 — the fixture
 from test_silo_proof import Engine
 
 
@@ -175,8 +176,13 @@ class Games(Engine):
             assert len(s["shape"]) == 10 and all(small(n, 256) for n in s["shape"])
         self.games.append(req)
         other = next(r for r in refs if r != req["present"])
-        return {"anticipation": {"word": "analogue", "game": other, "at": 0, "won": True},
-                "simulation": {"episodes": 1, "lesson": 1, "proposals": [{"moves": [0, 1], "seen": False, "won": True}]}}
+        trial = next(g for g in games if g["ref"] == other)
+        win = next((i for i, step in enumerate(trial["steps"], 1) if step["won"]), None)
+        anticipation = {"word": "analogue", "game": other, "at": 0, "won": win is not None}
+        if win:
+            anticipation["in"] = win
+        return {"anticipation": anticipation,
+                "simulation": {"episodes": 1, "lesson": 1, "proposals": [{"moves": [0], "seen": False, "won": False}]}}
 
 
 @pytest.fixture
@@ -315,3 +321,20 @@ def test_the_moves_are_numbered_anew_for_each_request():
 
     seen = {tuple(s["moves"][0] for s in mapping._trial_games(Six())[0][0]["games"][0]["steps"]) for _ in range(20)}
     assert len(seen) > 1
+
+
+def test_the_real_kept_client_presents_the_silo_then_the_games(three_trials, chain, monkeypatch):
+    """The Client the Map makes of the kept sign-in, not a stand-in: its graph is presented, and the games after it."""
+    from risen_learning import kept_sign_in, oauth
+
+    endpoint = client.door()
+    _keep(chain, endpoint, "r0", "a0")
+    monkeypatch.setattr(oauth, "discover", lambda e: {"token_endpoint": e + "/token"})
+    monkeypatch.setattr(client.Client, "post", None, raising=False)
+    monkeypatch.setattr(mapping, "_ENGINE", None)
+    engine = Games()
+    monkeypatch.setattr(client.Client, "request", lambda self, req, session=None: engine.request(req))
+    assert kept_sign_in.load(endpoint, oauth.fixed_client_id(None), {"token_endpoint": endpoint + "/token"})
+    simulation = Simulation(three_trials, three_trials._draw())
+    assert len(engine.asked) == 1 and len(engine.games) == 1, "one graph, one set of games"
+    assert len(simulation.proven) == 1 and simulation.silo == []

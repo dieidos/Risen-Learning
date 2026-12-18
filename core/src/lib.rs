@@ -13,11 +13,13 @@ mod fingerprint;
 mod key;
 pub mod graph;
 mod ledger;
+pub mod lock;
 pub mod rest;
 pub mod map;
 pub mod order;
 pub mod scip;
 pub mod trace;
+mod memory;
 mod select;
 mod tree;
 

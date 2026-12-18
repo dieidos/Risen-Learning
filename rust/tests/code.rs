@@ -161,6 +161,18 @@ fn who_triggered_it_and_what_was_not_read() {
     std::fs::write(root.join("src/main.rs"), &lf).unwrap();
     std::fs::write(root.join("src/main.rs"), "fn main() {\n}\n\n// changed\n").unwrap();
     assert!(open(None).draw().to_string().contains("older than the code"), "changed content: write it again");
+    // verification of (F2): beside the digests, a module come since, or a file the index read that is gone
+    std::fs::write(root.join("src/main.rs"), &lf).unwrap();
+    assert!(!open(None).draw().to_string().contains("older than the code"), "as written again: the index holds");
+    std::fs::create_dir_all(root.join("target/debug")).unwrap();
+    std::fs::write(root.join("target/debug/build.rs"), "fn x() {}\n").unwrap();
+    assert!(!open(None).draw().to_string().contains("older than the code"), "a build's folder is not code come since");
+    std::fs::write(root.join("src/legacy.rs"), "pub fn migrate() {}\n").unwrap();
+    assert!(open(None).draw().to_string().contains("older than the code"), "a module come since: write it again");
+    std::fs::remove_file(root.join("src/legacy.rs")).unwrap();
+    std::fs::remove_file(root.join("src/main.rs")).unwrap();
+    assert!(open(None).draw().to_string().contains("older than the code"), "a file the index read, gone: write it again");
+    std::fs::write(root.join("src/main.rs"), &lf).unwrap();
     std::fs::remove_file(root.join("index.scip.sum")).unwrap();
     std::fs::remove_file(root.join("index.scip")).unwrap();
     assert!(open(None).draw().to_string().contains("no index.scip"));

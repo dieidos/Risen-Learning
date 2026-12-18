@@ -2,7 +2,6 @@
 
 import no_real_keychain  # noqa: F401,I001 — first: no test reaches the real secure store
 import os
-import time
 import types
 
 from risen_learning import held_lanes
@@ -42,13 +41,49 @@ def test_r1_a_rename_always_refused_leaves_no_sealed_copy(monkeypatch, tmp_path)
     import pytest
 
     k, name, _ = _a_path(monkeypatch, tmp_path)
+    clock = types.SimpleNamespace(now=0.0)
+    attempts = []
+    denied = PermissionError(13, "denied")
+
+    def wait(seconds):
+        assert 0 < seconds <= 0.04
+        assert clock.now < 5.0, "no further wait after the retry deadline"
+        clock.now += seconds
+
+    def refuse(a, b):
+        attempts.append(clock.now)
+        raise denied
+
     monkeypatch.setattr(held_lanes, "_WINDOWS", True)
-    monkeypatch.setattr(held_lanes.os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError(13, "denied")))
-    start = time.monotonic()
-    with pytest.raises(PermissionError):
+    monkeypatch.setattr(held_lanes, "time", types.SimpleNamespace(monotonic=lambda: clock.now, sleep=wait))
+    monkeypatch.setattr(held_lanes, "random", types.SimpleNamespace(uniform=lambda low, high: high))
+    monkeypatch.setattr(held_lanes.os, "replace", refuse)
+    with pytest.raises(PermissionError) as error:
         held_lanes.save(k, name, {"aimer": b"a", "tag": "t"}, None)
-    assert time.monotonic() - start < 2.0
+    assert error.value is denied
+    assert attempts[0] == 0 and len(attempts) > 1
+    assert 5.0 <= attempts[-1] <= 5.04
     assert not list((tmp_path / "lanes").glob("*.tmp")) and not (tmp_path / "lanes" / f"{name}.lane").exists()
+
+
+def test_r1_a_denied_update_preserves_the_previous_sealed_file(monkeypatch, tmp_path):
+    import pytest
+
+    k, name, _ = _a_path(monkeypatch, tmp_path)
+    held_lanes.save(k, name, {"aimer": b"first", "tag": "t"}, None)
+    lane = tmp_path / "lanes" / f"{name}.lane"
+    previous = lane.read_bytes()
+
+    def refuse(a, b):
+        raise PermissionError(13, "denied")
+
+    monkeypatch.setattr(held_lanes, "_WINDOWS", True)
+    monkeypatch.setattr(held_lanes, "_REPLACE_WAIT", 0.0)
+    monkeypatch.setattr(held_lanes.os, "replace", refuse)
+    with pytest.raises(PermissionError):
+        held_lanes.save(k, name, {"aimer": b"second", "tag": "t"}, previous)
+    assert lane.read_bytes() == previous
+    assert not list(lane.parent.glob("*.tmp"))
 
 
 def test_r1_another_refusal_is_not_tried_again(monkeypatch, tmp_path):

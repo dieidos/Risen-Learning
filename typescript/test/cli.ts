@@ -131,7 +131,7 @@ async function cli() {
   });
   check("the built cli.js, with DIEIDOS_DESKTOP_CONFIG: store list at the post", listed.status === 0 && listed.stdout.includes("from-the-launcher"));
   const version = execFileSync(process.execPath, [js, "--version"], { env: { ...process.env, DIEIDOS_DESKTOP_CONFIG: closed } }).toString().trim();
-  check("the built cli.js --version", version === "0.1.1");
+  check("the built cli.js --version", version === "0.1.2");
   const bare = spawnSync(process.execPath, [js], { env: { ...process.env, DIEIDOS_DESKTOP_CONFIG: closed } });
   check("the built cli.js with no command: the usage, exit 2", bare.status === 2 && bare.stderr.toString().includes("risen-learning login"));
 

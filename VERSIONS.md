@@ -1,32 +1,37 @@
 # Versions and compatibility
 
-What you can rely on when you upgrade the Risen Learning SDK. Python, TypeScript and Rust share one version number.
+Use the same SDK version across your team and CI. Python, TypeScript and Rust share a version number and a Map.
 
-| Release | What changes | What you do |
-|---|---|---|
-| `0.1.x` | Fixes. Your code, commands and saved files keep working. | Upgrade when you like. |
-| `0.2.0`, `0.3.0`… | New features. A breaking change can happen here. The changelog says so and shows what to change. | Read the changelog first. |
-| `1.0.0` | The public API is stable. Later breaking changes wait for `2.0.0`. | |
+## Upgrading to `0.1.2`
+
+If you build from source, use Rust 1.89 or later. Pin the version you test, for example `risen-learning==0.1.2` in Python.
+
+If your project already has a Map:
+
+1. Stop older agents and test runs before upgrading. An older process can overwrite a newer save.
+2. Check `.risen-learning/` in Git. If a merge lost or mixed files, restore `salt`, `map.json` and `map.aimer` together from the last good commit.
+3. Upgrade the team and CI. Have one person run the tests under the probes (`pytest --probes` in Python), review the results, run `risen-learning map --save` and commit the Map.
+
+Older Maps open without `salt_mark`. Saving adds this optional field to `map.json` so the SDK can detect a mismatched salt.
+Node and Rust expose the existing error names `MAP_MALFORMED` for an invalid Map and `SALT_MALFORMED` for an invalid salt.
 
 ## What stays the same from `0.1.1`, within `0.1.x`
 
-- The names and signatures exported by `risen_learning` (Python), `risen-learning` (npm) and the `risen_learning` crate.
-- The `risen-learning` commands, their options and their exit codes.
-- The error codes. The wording of a message can improve: test the code, not the sentence.
-- The files you commit in `.risen-learning/`: `salt`, `map.json` and `map.aimer`.
-- Receipts. A receipt signed today stays verifiable with later `0.1.x` releases.
+Each release is checked against the public contract before publication.
 
-From `0.1.1` on, every release is compared with this list before it is published.
+- Exported names and signatures in Python, TypeScript and Rust.
+- Commands, options, exit codes and error codes. Match errors by code because wording can change.
+- The three committed Map files and the ability to verify previously signed receipts.
 
-## What can change at any time
+Private names starting with `_`, TypeScript members marked `@internal`, the `risen-learning-core` crate, local working files,
+terminal formatting and engine advice can change independently.
 
-Names that start with `_`, the `risen-learning-core` crate, files your project does not commit, the layout of terminal text and
-the engine’s advice.
+## Planning an upgrade
+
+Patch releases contain fixes. Before 1.0, a new minor version such as `0.2.0` may introduce breaking changes.
+From `1.0.0` onward, breaking API changes require a new major version.
 
 ## If a release has a problem
 
-A fix comes out under a new number. The affected release is marked as deprecated or yanked, with the reason in the
-[changelog](CHANGELOG.md). Security fixes go to the latest release. To report a vulnerability, see [Security](SECURITY.md).
-
-Pin the version you test with, for example `risen-learning==0.1.1`, and upgrade on purpose. Use the same version across your
-team and CI: they share the Map.
+Fixes ship under a new version number. The [changelog](CHANGELOG.md) explains why a release was deprecated or yanked.
+Security fixes go to the latest release. See [Security](SECURITY.md) to report a vulnerability.

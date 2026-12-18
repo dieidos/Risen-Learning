@@ -8,6 +8,8 @@ it leaves this machine: the Map keeps tokens.
 A repository without an index, or whose index is older than its code, is said so on the Map: never read as « nothing is
 unreached ». Beside the index, `index.scip.sum` holds the SHA-256 of each file it read: when it is there,
 the index is judged by what the files hold, not by their dates, so an index committed with the code holds after a clone.
+Beside its digests, a file the index read that is gone, or a file of its languages come since, makes it old too: the
+module an agent adds is never left out of the Map.
 """
 
 from __future__ import annotations
@@ -24,6 +26,10 @@ from . import probe
 INDEX = "index.scip"
 #: The SHA-256 of each file the index read, one `digest  path` a line: freshness by content.
 SUM = "index.scip.sum"
+#: Folders the code of a repository is not written in: tools, builds, environments (the same in the three languages).
+SKIP = ("node_modules", "target", "__pycache__", "site-packages", "dist", "build")
+#: The digest written for a file the indexer was shown and did not read: it was there, so it is not new.
+SEEN = "0" * 64
 #: The doors the team names from the code, one `file:function` a line, in `.risen-learning/`, committed with it.
 DOORS = "doors"
 
@@ -62,7 +68,12 @@ def source(root: pathlib.Path, roots) -> "tuple[bytes, dict] | str":
     stale = False
     for file in files:
         path = root / file
-        if any(file.startswith(h) for h in held) or not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
+        if any(file.startswith(h) for h in held):
+            continue
+        if sums is not None and sums.get(file, SEEN) != SEEN and not path.exists():
+            stale = True  # a file the index read, its digest written, is gone
+            continue
+        if not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
             continue
         raw = path.read_bytes()
         if sums is None:
@@ -72,9 +83,38 @@ def source(root: pathlib.Path, roots) -> "tuple[bytes, dict] | str":
         texts[file] = raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")  # as read_text
         if file.endswith(".py"):
             spans[file] = _spans(texts[file])
+    if sums is not None:  # a file of its languages that neither the index nor its digests know: come since
+        known = set(files) | set(sums)
+        stale = stale or any(file not in known and not any(file.startswith(h) for h in held)
+                             for file in candidates(root, files))
     if stale or (sums is None and newest > index.stat().st_mtime):
         return f"{name}: {INDEX} is older than the code; write it again"
     return data, {"prefix": prefix(os.path.join(str(root), ""), roots), "texts": texts, "spans": spans, "held": held}
+
+
+def ours(file: str) -> bool:
+    """A path the index gives that lies in the repository, where its code is written: relative, in no SKIP folder."""
+    parts = file.split("/")
+    return bool(parts[-1]) and ":" not in file and all(
+        p not in ("", "..") and not p.startswith(".") and p not in SKIP for p in parts[:-1])
+
+
+def candidates(root: pathlib.Path, files) -> "list[str]":
+    """The files of the repository in the languages the index read (by their last suffix), relative, sorted. Neither
+    hidden files and folders nor SKIP folders, an environment (`pyvenv.cfg`) or a deeper root (its own index); links are
+    not followed."""
+    suffixes = {os.path.splitext(f)[1] for f in files if ours(f)} - {""}
+    out = []
+    for here, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP and not os.path.islink(os.path.join(here, d))
+                   and not os.path.exists(os.path.join(here, d, "pyvenv.cfg"))
+                   and not os.path.exists(os.path.join(here, d, INDEX))]
+        rel = pathlib.Path(here).relative_to(root).as_posix()
+        for n in names:
+            p = os.path.join(here, n)
+            if not n.startswith(".") and os.path.splitext(n)[1] in suffixes and os.path.isfile(p) and not os.path.islink(p):
+                out.append(n if rel == "." else f"{rel}/{n}")
+    return sorted(out)
 
 
 def digest(raw: bytes) -> str:
@@ -97,7 +137,8 @@ def read_sum(root: pathlib.Path) -> "dict[str, str] | None":
 
 
 def write_sum(root: pathlib.Path) -> "pathlib.Path | None":
-    """Writes the digests of the files the index read, once the indexer is done."""
+    """Writes the digests of the files the index read, once the indexer is done; and SEEN for each file
+    of its languages it did not read, so that only a file come since makes the index old."""
     try:
         files = json.loads(probe._core().code_files((root / INDEX).read_bytes()))
     except (OSError, ValueError):
@@ -108,6 +149,8 @@ def write_sum(root: pathlib.Path) -> "pathlib.Path | None":
         path = root / file
         if path.is_file() and path.resolve().is_relative_to(top):
             lines.append(f"{digest(path.read_bytes())}  {file}\n")
+    read = set(files)
+    lines += [f"{SEEN}  {file}\n" for file in candidates(root, files) if file not in read]
     out = root / SUM
     out.write_text("".join(lines), encoding="utf-8", newline="\n")
     return out

@@ -1,6 +1,7 @@
 // The Board (local half), the Map and the Choices, against the vectors every language reads. No network.
 import "./no-real-keychain.js"; // first: no suite reaches the real secure store
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, renameSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Board, judge, TeamMap, useChoice, useIdea } from "../src/ideas.js";
@@ -95,7 +96,7 @@ function main() {
 
     board.saveMap();
     check("the committed Map is two files beside the salt; the last run and the outbox stay out of git",
-      same(readdirSync(join(repo, ".risen-learning")).sort(), [".gitignore", "last-run.json", "map.aimer", "map.json", "outbox.json", "salt", "trials.json", "verdicts.json"]));
+      same(readdirSync(join(repo, ".risen-learning")).sort(), [".gitignore", "last-run.json", "map.aimer", "map.json", "outbox.json", "salt", "save.lock", "trials.json", "verdicts.json"]));
     const files = ["map.aimer", "map.json", "salt"];
     const text = files.map((f) => readFileSync(join(repo, ".risen-learning", f), "utf8")).join("");
     check("nothing in the files is a name or a value", !["total", "pen", "notebook", "alice", "toCsv"].some((w) => text.includes(w)));
@@ -125,6 +126,101 @@ function main() {
     new Board("shop-team", { root: repo }); // read again
     writeFileSync(mapFile, keptMap);
     writeFileSync(linesFile, keptLines);
+
+    // a merge lost a file of the saved Map: refused, and nothing is written (0.1.1 wrote a smaller Map, or drew a salt)
+    const folder = join(repo, ".risen-learning");
+    const intact = () => same(readdirSync(folder).map((f) => [f, readFileSync(join(folder, f), "base64")]), now);
+    let now: string[][] = [];
+    for (const [missing, code] of [[["map.json"], "MAP_MALFORMED"], [["salt"], "SALT_MALFORMED"],
+      [["salt", "map.json"], "SALT_MALFORMED"], [["salt", "map.aimer"], "SALT_MALFORMED"]] as const) {
+      const kept = missing.map((f) => [f, readFileSync(join(folder, f))] as const);
+      for (const f of missing) rmSync(join(folder, f));
+      now = readdirSync(folder).map((f) => [f, readFileSync(join(folder, f), "base64")]);
+      let said = "";
+      try { new Board("shop-team", { root: repo }).saveMap(); } catch (e) { said = String(e); }
+      check(`without ${missing.join(" and ")}: refused, nothing written`,
+        said.endsWith(code) && said.includes("from git") && missing.every((f) => f === "map.aimer" || said.includes(f)) && intact());
+      for (const [f, data] of kept) writeFileSync(join(folder, f), data);
+    }
+    // lines kept under another name, by an earlier version or a merge tool: a Map was saved here all the same
+    writeFileSync(join(folder, "map.older"), keptLines);
+    rmSync(linesFile), rmSync(mapFile);
+    now = readdirSync(folder).map((f) => [f, readFileSync(join(folder, f), "base64")]);
+    let older = "";
+    try { new Board("shop-team", { root: repo }).saveMap(); } catch (e) { older = String(e); }
+    check("map.json gone, other lines left: refused, nothing written", older.endsWith("MAP_MALFORMED") && intact());
+    rmSync(join(folder, "map.older")), writeFileSync(mapFile, keptMap), writeFileSync(linesFile, keptLines);
+
+    // two agents open the same Map: the second to save is refused, and writes nothing (0.1.1 lost the first one's)
+    const shared = join(repo, "two-agents");
+    const agents = [1, 2].map(() => new Board("shop-team", { root: shared, observe: false }));
+    agents[0].run(() => agents[0].trial("one", () => pTotal(loadOrder(3))));
+    agents[1].run(() => agents[1].trial("two", () => pLoad(3)));
+    agents[0].saveMap(), agents[0].saveMap(); // its own save is what it knows
+    const first = readFileSync(join(shared, ".risen-learning", "map.json"));
+    let moved = "";
+    try { agents[1].saveMap(); } catch (e) { moved = String(e); }
+    check("another agent saved meanwhile: refused, nothing written", moved.includes("nothing was saved") && moved.endsWith("ACTS_MOVED")
+      && readFileSync(join(shared, ".risen-learning", "map.json")).equals(first));
+
+    // a save in progress, whatever the age of its file: refused; a salt replaced since, or another Map's: refused
+    const aside = join(shared, ".risen-learning"), attempt = (fn: () => unknown) => { try { fn(); return ""; } catch (e) { return String(e); } };
+    const originalLock = core.takeLock;
+    const runFile = join(aside, "last-run.json"), verdicts = join(aside, "verdicts.json");
+    try {
+      core.takeLock = () => ({ held: false, release() {} });
+      check("a disk without locks keeps the run", agents[0].keepRun() === runFile);
+      core.takeLock = () => null;
+      check("a busy writer cannot be overwritten", agents[1].keepRun() === undefined);
+    } finally { core.takeLock = originalLock; }
+    renameSync(runFile, join(shared, "earlier"));
+    mkdirSync(runFile);
+    check("interrupted pair invalidates the verdict first", attempt(() => agents[1].keepRun()) !== ""
+      && readFileSync(verdicts, "utf8").trim() === "null");
+    renameSync(runFile, join(shared, "interrupted"));
+    check("the next run restores its verdict", agents[1].keepRun() === runFile
+      && readFileSync(verdicts, "utf8").trim() === "[[1,true]]");
+    const holder = core.takeLock(join(aside, "save.lock"), 0)!;
+    utimesSync(join(aside, "save.lock"), 1, 1);
+    const busy = attempt(() => agents[0].saveMap());
+    check("another save in progress: said so, nothing written", busy.includes("another save is in progress") && busy.endsWith("ACTS_MOVED"));
+    holder.release();
+    check("the lock released: saved", attempt(() => agents[0].saveMap()) === "");
+    // opened between the two files of a save: waited for while another program holds the lock, refused when none does
+    const finished = join(shared, "finished");
+    copyFileSync(join(aside, "map.aimer"), finished);
+    writeFileSync(join(aside, "map.aimer"), keptLines);
+    const open = () => attempt(() => new Board("shop-team", { root: shared, observe: false }));
+    check("a save that stopped between its two files: refused", open().endsWith("MAP_LINES_EDITED"));
+    const slow = core.takeLock(join(aside, "save.lock"), 0)!, late = open();
+    slow.release();
+    check("a save slower than the wait: said as it is", late.includes("another save is in progress") && late.endsWith("ACTS_MOVED"));
+    spawn(process.execPath, ["-e", `const held = require(process.argv[1]).loadNative().takeLock(process.argv[2] + "/save.lock", 0);
+      require("node:fs").writeFileSync(process.argv[3] + ".held", "");
+      setTimeout(() => { require("node:fs").copyFileSync(process.argv[3], process.argv[2] + "/map.aimer"); held.release(); }, 1000);`,
+      require.resolve("../src/native.js"), aside, finished], { stdio: "inherit" });
+    while (!existsSync(`${finished}.held`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    check("a save in progress between its two files: waited for", open() === "");
+    // another program reads a local file for a while: waited for, the run is kept
+    if (process.platform === "win32") for (const name of ["last-run.json", "trials.json", "outbox.json", "verdicts.json"]) {
+      const file = join(aside, name), open = join(shared, `${name}.open`);
+      spawn("powershell", ["-NoProfile", "-Command", `$f=[IO.File]::Open('${file}','Open','Read','Read'); New-Item '${open}' | Out-Null; Start-Sleep -m 800; $f.Close()`], { stdio: "ignore" });
+      while (!existsSync(open)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      const late = new Board("shop-team", { root: shared, observe: false });
+      check(`${name} read by another program for a while: the run is kept`, attempt(() => late.run(() => late.trial("late", () => pLoad(3)))) === "");
+    }
+    const ownSalt = readFileSync(join(aside, "salt"));
+    writeFileSync(join(aside, "salt"), "ab".repeat(32));
+    const swapped = attempt(() => agents[0].saveMap()), foreign = attempt(() => new Board("shop-team", { root: shared }));
+    check("the salt replaced before the save: refused", swapped.includes("salt changed") && swapped.endsWith("ACTS_MOVED"));
+    check("a Map and another one's salt: refused at the opening", foreign.includes("same commit") && foreign.endsWith("SALT_MALFORMED"));
+    writeFileSync(join(aside, "salt"), ownSalt);
+    const left = readdirSync(aside).filter((f) => f.endsWith(".tmp"));
+    check("nothing half written is left", left.length === 0);
+
+    rmSync(linesFile);
+    new Board("shop-team", { root: repo }).saveMap();
+    check("without map.aimer: written again, the same", readFileSync(linesFile).equals(keptLines) && readFileSync(mapFile).equals(keptMap));
 
     // day 2: an agent changes total, and runs the export itself
     (pTotal as any).fn; // the probe keeps its Idea; its goal changes below

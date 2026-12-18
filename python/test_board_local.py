@@ -105,7 +105,7 @@ def _checks():
             board._save_map()
             files = sorted(f.name for f in (pathlib.Path(repo) / ".risen-learning").iterdir())
             check("the committed Map is two files beside the salt; the last run and the outbox stay out of git", files == [
-                ".gitignore", "last-run.json", "map.aimer", "map.json", "outbox.json", "salt", "trials.json", "verdicts.json"])
+                ".gitignore", "last-run.json", "map.aimer", "map.json", "outbox.json", "salt", "save.lock", "trials.json", "verdicts.json"])
             files = ["map.aimer", "map.json", "salt"]
             text = "".join((pathlib.Path(repo) / ".risen-learning" / f).read_bytes().decode("utf-8", "replace") for f in files)
             check("nothing in the files is a name or a value", not any(w in text for w in ("total", "pen", "notebook", "alice")))

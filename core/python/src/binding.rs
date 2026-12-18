@@ -115,6 +115,30 @@ fn hex_key(key_hex: &str) -> PyResult<Vec<u8>> {
     Ok((0..32).map(|i| u8::from_str_radix(&key_hex[2 * i..2 * i + 2], 16).expect("hex checked")).collect())
 }
 
+/// Held while the Map is written, in the three languages; the system releases it with the process.
+#[pyclass(unsendable)]
+struct SaveLock(Option<rl_core::lock::SaveLock>);
+
+#[pymethods]
+impl SaveLock {
+    /// False on a disk without locks: nothing keeps another save away.
+    #[getter]
+    fn held(&self) -> bool {
+        self.0.as_ref().is_some_and(rl_core::lock::SaveLock::held)
+    }
+
+    fn release(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// The lock at `path`, or `None` when another process still holds it after `wait_ms`.
+#[pyfunction]
+fn take_lock(py: Python<'_>, path: std::path::PathBuf, wait_ms: u64) -> PyResult<Option<SaveLock>> {
+    let taken = py.detach(|| rl_core::lock::take(&path, std::time::Duration::from_millis(wait_ms)))?;
+    Ok(taken.map(|lock| SaveLock(Some(lock))))
+}
+
 /// The committed Map's facts joined with a run's: what the next committed Map holds.
 #[pyfunction]
 fn merged(known_json: &str, newer_json: &str) -> PyResult<String> {
@@ -283,6 +307,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(fingerprint, m)?)?;
     m.add_function(wrap_pyfunction!(shape, m)?)?;
     m.add_function(wrap_pyfunction!(lines, m)?)?;
+    m.add_function(wrap_pyfunction!(take_lock, m)?)?;
     m.add_function(wrap_pyfunction!(map_file, m)?)?;
     m.add_function(wrap_pyfunction!(map_file_refusal, m)?)?;
     m.add_function(wrap_pyfunction!(judge, m)?)?;

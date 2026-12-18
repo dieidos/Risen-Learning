@@ -78,9 +78,11 @@ prints one line that says which file is concerned and what to do, then exits wit
 
 - `MAP_LINES_EDITED` — `map.aimer` does not match `map.json`: one changed without the other, after a merge or an edit. Review `map.json`, then run `risen-learning map --save`.
 
-- `MAP_MALFORMED`, `SALT_MALFORMED`, `INDEX_MALFORMED` — `map.json`, `salt` or `index.scip` cannot be read, for example after a merge conflict. Restore the Map and its salt from git. Delete a damaged `index.scip` and run `risen-learning map` again.
+- `MAP_MALFORMED`, `SALT_MALFORMED`, `INDEX_MALFORMED` — `map.json`, `salt` or `index.scip` cannot be read, or `salt` is not the one the Map was saved with. During a git merge, see [Merge two Maps](DEVELOPERS.md#merge-two-maps). Otherwise restore `salt`, `map.json` and `map.aimer` from the same commit. Delete a damaged `index.scip` and run `risen-learning map` again.
 
 - `FILE_REFUSED` — `map.aimer` is damaged. Delete it, then run `risen-learning map --save` to write it again from `map.json`.
+
+- `ACTS_MOVED` — Nothing was saved. The message says why: another save is in progress (try again; opening the Map can say so too), or `map.json` or `salt` changed after this Map was opened (run your tests again, then save again).
 
 - `BYPASS_NOT_SAVED` — The run skips a required check, so the Map is not saved. Exit code 1. Fix the code first.
 
@@ -219,7 +221,7 @@ A request the service refuses records nothing and costs nothing. After a connect
 
 - `HELD_SEAL_UNTAGGED` — The engine's answer to a seal carried no seal: nothing was kept. Send again.
 
-- `HELD_NOT_AIMER` — A held path's bytes were not one `.aimer` container: a held file kept before this version (JSON), or an answer carrying bytes in its JSON, or a blob that is no container. Nothing was kept, or nothing was sent. For a held file: erase the path (`lane.erase()`, `trail.forget()`) and seal it again. For an answer: send again; if it persists, the service is not up to date.
+- `HELD_NOT_AIMER` — A held path's bytes were not one `.aimer` container: a held file kept as JSON, or an answer carrying bytes in its JSON, or a blob that is no container. Nothing was kept, or nothing was sent. For a held file: erase the path (`lane.erase()`, `trail.forget()`) and seal it again. For an answer: send again; if it persists, the service is not up to date.
 
 - `HELD_WIRE_TOO_LARGE`, `HELD_WIRE_TOO_MANY_CHUNKS` — A held container (an answer's, or a held file) over its size or its number of chunks, refused before it is read. Nothing was kept. For an answer: send again; for a held file: erase the path and seal it again.
 
@@ -362,7 +364,7 @@ A request the service refuses records nothing and costs nothing. After a connect
 
 - `NOT_HELD` — A gesture that is not served on a held path, or a consolidation outside your own paths. Use your own paths.
 
-- `HELD_NOT_AIMER` — What the engine compiles travels and is kept as `.aimer` only: a held file kept as JSON (from before this version), a container that does not read, or an answer carrying its bytes as JSON. Nothing was sent, or nothing kept. For a held file, erase the path (`lane.erase()`, `trail.forget()`) and seal it again; otherwise send again.
+- `HELD_NOT_AIMER` — What the engine compiles travels and is kept as `.aimer` only: a held file kept as JSON, a container that does not read, or an answer carrying its bytes as JSON. Nothing was sent, or nothing kept. For a held file, erase the path (`lane.erase()`, `trail.forget()`) and seal it again; otherwise send again.
 
 - `HELD_WIRE_TOO_LARGE`, `HELD_WIRE_TOO_MANY_CHUNKS` — A held container is over its size or its number of chunks, refused before it is read. Nothing was kept. For an answer, send again. For a held file, erase the path and record again.
 

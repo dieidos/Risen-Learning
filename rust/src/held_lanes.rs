@@ -111,14 +111,21 @@ impl Default for HeldLanes {
 
 /// Windows refuses a rename as access denied while another process (an indexer, an antivirus) still holds the target
 /// open, for a few milliseconds: tried again within this bound, then refused as it came.
-const REPLACE_TRIES: u32 = 10;
-fn replace_file(tmp: &std::path::Path, file: &std::path::Path) -> std::io::Result<()> {
-    let mut attempt = 0;
+/// Many agents may want the same file at once.
+const REPLACE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) fn replace_file(tmp: &std::path::Path, file: &std::path::Path) -> std::io::Result<()> {
+    patiently(|| fs::rename(tmp, file))
+}
+
+/// A file another process is replacing refuses to be read too.
+pub(crate) fn patiently<T>(action: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
+    let until = std::time::Instant::now() + REPLACE_WAIT;
     loop {
-        match fs::rename(tmp, file) {
-            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && attempt + 1 < REPLACE_TRIES => {
-                attempt += 1;
-                std::thread::sleep(std::time::Duration::from_millis(20));
+        match action() {
+            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && std::time::Instant::now() < until => {
+                // never all at the same instant again
+                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+                std::thread::sleep(std::time::Duration::from_millis(u64::from((nanos / 100) ^ std::process::id()) % 39 + 2));
             }
             other => return other,
         }
@@ -306,7 +313,7 @@ impl HeldLanes {
     }
 
     fn open(&self, key: &str, name: &str) -> Result<(Option<Kept>, Option<Vec<u8>>), Error> {
-        let raw = match fs::read(self.root().join(format!("{name}.lane"))) {
+        let raw = match patiently(|| fs::read(self.root().join(format!("{name}.lane")))) {
             Ok(raw) => raw,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((None, None)),
             Err(e) => return Err(err("REST_UNOPENED", e.to_string())),
@@ -347,7 +354,7 @@ impl HeldLanes {
         let sealed = risen_learning_core::rest::seal_at_rest(&unhex(key), &nonce, name, &kept.to_container()).map_err(|r| err(r.name(), "not sealed"))?;
         let file = dir.join(format!("{name}.lane"));
         self.locked(name, || {
-            let current = fs::read(&file).ok();
+            let current = patiently(|| fs::read(&file)).ok();
             if current.as_deref() != expected {
                 return Err(err("ACTS_MOVED", "this path changed since it was read: read it again"));
             }

@@ -1,11 +1,11 @@
 // The project Board keeps the shared Map, open questions and previous decisions.
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { prefix, readCode, readDoors } from "./code.js";
 import { core, Held, ideaOf, isThenable, Session, type Frame, type SessionOptions } from "./ideas.js";
 import { NATURE_SAYS, PLAIN, TeamMap, Thread, type Depth, type Trials, type TrialsOf } from "./team_map.js";
-import { around, boardSalt, decided, forWhom, ignoreLocal, LAST_RUN, plainEntry, readPoint, STALE } from "./board_parts.js";
+import { alone, around, boardSalt, checkSalt, decided, forWhom, ignoreLocal, LAST_RUN, local, plainEntry, put, read, readPoint, savedMap, STALE, writeMap } from "./board_parts.js";
 export { ignoreLocal, judge, LAST_RUN } from "./board_parts.js";
 import { observer } from "./observer.js";
 import { won } from "./trial_verdicts.js";
@@ -34,6 +34,7 @@ export interface BoardOptions extends SessionOptions {
 
 export class Board extends Session {
   readonly dir: string;
+  private readonly salt: string;
   private readonly codeRoots: string[];
   private readonly observedRoots: string[];
   private readonly observing: boolean;
@@ -59,8 +60,9 @@ export class Board extends Session {
   constructor(readonly team: string, options: BoardOptions = {}) {
     if ("hold" in options) throw new Error("hold: a held function is useChoice(fn) now");
     const dir = resolve(options.root ?? ".", ".risen-learning");
-    super(boardSalt(dir), { who: options.who, by: options.by, revision: options.revision, change: options.change });
-    this.dir = dir;
+    const salt = boardSalt(dir);
+    super(salt, { who: options.who, by: options.by, revision: options.revision, change: options.change });
+    this.dir = dir, this.salt = salt;
     const door = options.door;
     this.door = door === undefined ? undefined : typeof door === "function" ? door : (req) => door.request(req);
     const code = options.code ?? options.root ?? ".";
@@ -72,9 +74,9 @@ export class Board extends Session {
     });
     this.observing = options.observe ?? true;
     this.revision = options.revision;
-    const known = join(dir, "map.json");
-    this.known = existsSync(known) ? readFileSync(known, "utf8") : undefined;
-    this.checkLines();
+    const [known, refused] = savedMap(dir);
+    this.known = known;
+    checkSalt(this.ledger, this.known), this.checkLines(refused);
     // B.2: the precedents are read when the Board opens, as in Python; a call cannot wait on the network, so
     // a raised hand met before the door answers is Silence, and `await board.admit()` waits for the read
     if (this.door !== undefined) void this.readPrecedents();
@@ -82,10 +84,8 @@ export class Board extends Session {
 
   /** the committed Map's lines (`map.aimer`) are what its facts say, and every one is Dieidos. A file touched by
    *  hand is refused by its name: `FILE_REFUSED`, the Language's refusal, or `MAP_LINES_EDITED`. */
-  private checkLines(): void {
+  private checkLines(refused: string | null): void {
     const lines = join(this.dir, "map.aimer");
-    if (!existsSync(lines) || this.known === undefined) return;
-    const refused = core().mapFileRefusal(this.known, readFileSync(lines));
     if (refused === "MAP_LINES_EDITED") throw new Error(`${lines}: ${STALE}: ${refused}`);
     if (refused) throw new Error(`${lines}: ${refused}`);
   }
@@ -120,14 +120,18 @@ export class Board extends Session {
    *  opened go to `.risen-learning/outbox.json` at the same time, without a name, for the AI tool to read. */
   keepRun(): string | undefined {
     if (!existsSync(this.dir) || !this.passages().length) return undefined;
+    return alone<string | undefined>(this.dir, () => this.writeRun(), () => { console.warn("Last run not kept: lock unavailable."); return undefined; });
+  }
+  private writeRun(): string {
     ignoreLocal(this.dir);
     const path = join(this.dir, LAST_RUN);
-    writeFileSync(path, this.ledger.toJson());
+    put(join(this.dir, "verdicts.json"), "null\n");
+    put(path, this.ledger.toJson());
     // each trial's verdict by its rank in the run, and nothing else: no label, no message, no duration; replaced at each
     // run
     const passages = this.passages() as any[];
     const order = [...new Set(passages.map((p) => p.trial).filter((t) => typeof t === "string"))] as string[];
-    writeFileSync(join(this.dir, "verdicts.json"), JSON.stringify(order.map((t, n) => [n + 1, won(this, t, passages)])) + "\n");
+    put(join(this.dir, "verdicts.json"), JSON.stringify(order.map((t, n) => [n + 1, won(this, t, passages)])) + "\n");
     this.saveOutbox(); // the Choices this run opened, ready for the plugin: never a name
     return path;
   }
@@ -284,12 +288,9 @@ export class Board extends Session {
     this.precedents = new Map();
     if (this.door === undefined) return;
     const points = new Set<string>(JSON.parse(this.ledger.handPoints(this.known)));
-    const outbox = join(this.dir, "outbox.json");
-    if (existsSync(outbox)) {
-      try {
-        for (const c of JSON.parse(readFileSync(outbox, "utf8"))) if (c.choice.nature === "raised_hand") points.add(c.choice.point);
-      } catch { /* an outbox touched by hand: its points are not read, and nothing is refused */ }
-    }
+    try {
+      for (const c of JSON.parse(local(this.dir, "outbox.json") ?? "[]")) if (c.choice.nature === "raised_hand") points.add(c.choice.point);
+    } catch { /* an outbox touched by hand: its points are not read, and nothing is refused */ }
     this.precedents = await decided(this.door, points);
   }
 
@@ -314,8 +315,7 @@ export class Board extends Session {
   }
 
   private ranks(): Record<string, number> {
-    const path = join(this.dir, "trials.json");
-    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+    return JSON.parse(local(this.dir, "trials.json") ?? "{}");
   }
 
   /** The open Choices as the plugin posts them: `{content, choice: {id, nature, point, trial, trial_end?}}`. A trial's
@@ -337,14 +337,15 @@ export class Board extends Session {
   }
 
   /** Writes the open Choices, ready for the plugin, to `.risen-learning/outbox.json`, and keeps the trials' ranks. */
-  saveOutbox(options: { names?: boolean } = {}): string {
+  saveOutbox(options: { names?: boolean } = {}): string { return alone(this.dir, () => this.writeOutbox(options)); }
+  private writeOutbox(options: { names?: boolean }): string {
     const out = this.outbox(options);
     mkdirSync(this.dir, { recursive: true });
     ignoreLocal(this.dir); // the outbox and the trials' labels stay on this machine
     const sorted = Object.fromEntries(Object.entries(this.pendingRanks).sort(([a], [b]) => (a < b ? -1 : 1)));
-    writeFileSync(join(this.dir, "trials.json"), JSON.stringify(sorted, null, 1) + "\n");
+    put(join(this.dir, "trials.json"), JSON.stringify(sorted, null, 1) + "\n");
     const path = join(this.dir, "outbox.json");
-    writeFileSync(path, JSON.stringify([...out, ...this.handsKept(path, out)], null, 1) + "\n");
+    put(path, JSON.stringify([...out, ...this.handsKept(out)], null, 1) + "\n");
     return path;
   }
 
@@ -352,10 +353,9 @@ export class Board extends Session {
    *  caller. `map --save` settles neither. They stay until a person did: a raised hand once its
    *  precedent is read AND the committed Map holds it, which reads it from then on (after a yes, a run that
    *  does not raise it again must not make the next « no » Silence); a new caller once the door lets it in. */
-  private handsKept(path: string, out: { choice: Record<string, unknown> }[]): unknown[] {
+  private handsKept(out: { choice: Record<string, unknown> }[]): unknown[] {
     try {
-      if (!existsSync(path)) return [];
-      const before: any[] = JSON.parse(readFileSync(path, "utf8"));
+      const before: any[] = JSON.parse(local(this.dir, "outbox.json") ?? "[]");
       const committed = new Set<string>(JSON.parse(this.ledger.handPoints(this.known)));
       const settled = (choice: any) => choice.nature === "raised_hand"
         ? committed.has(choice.point) && this.precedents?.get(choice.point) !== undefined
@@ -372,22 +372,20 @@ export class Board extends Session {
   saveMap(): string {
     this.readTheCode();
     const facts = this.ledger.committedJson(this.known, this.revision);
-    mkdirSync(this.dir, { recursive: true });
-    writeFileSync(join(this.dir, "map.json"), facts);
-    writeFileSync(join(this.dir, "map.aimer"), core().mapFile(facts));
+    writeMap(this.dir, this.salt, this.known, facts, core().mapFile(facts));
     const history = join(this.dir, "findings.json");
-    if (existsSync(history)) {
+    if (existsSync(history)) alone(this.dir, () => {
       const ids = new Set(this.found().filter(c => c.replay).map(c => c.id));
       try {
         if (lstatSync(history).isFile()) {
-          const rows = JSON.parse(readFileSync(history, "utf8"));
+          const rows = JSON.parse(read(history));
           if (Array.isArray(rows)) {
             for (const row of rows) if (row && ids.has(row.id)) row.accepted = true;
-            writeFileSync(history, JSON.stringify(rows, null, 1) + "\n");
+            put(history, JSON.stringify(rows, null, 1) + "\n");
           }
         }
       } catch { /* Local history is optional. The Map was saved. */ }
-    }
+    });
     this.known = facts;
     return this.dir;
   }

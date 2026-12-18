@@ -8,5 +8,5 @@ members = ["dieidos", "core", "rust"]
 exclude = ["core/node", "dieidos/python", "core/python"]
 
 [workspace.dependencies]
-dieidos = { path = "dieidos", version = "0.1.1", default-features = false }
-risen-learning-core = { path = "core", version = "0.1.1" }
+dieidos = { path = "dieidos", version = "0.1.2", default-features = false }
+risen-learning-core = { path = "core", version = "0.1.2" }

@@ -27,7 +27,7 @@ fn r68_three_words_are_enough() {
         let said = map.simulate().to_string();
         let team = repo.file_name().unwrap().to_string_lossy().into_owned();
         assert!(said.starts_with(&format!("Simulation of {team}")), "the team is the repository's folder: {said}");
-        assert!(said.contains("duplicate: none") && said.contains("contradiction: none") && said.contains("silo: none"), "{said}");
+        assert!(said.contains("duplicate: none") && said.contains("contradiction: none") && said.contains("silo: not checked"), "{said}");
         let waiting: Vec<String> = use_choice(()).iter().map(ToString::to_string).collect();
         assert!(waiting.iter().any(|c| c.starts_with("raised hand: to_csv: no country: which tax applies?")), "{waiting:?}");
     }

@@ -81,7 +81,7 @@ fn r69_the_replay_says_the_three_rules_then_what_is_new() {
             std::fs::write(&ignore, "own-line\n").unwrap();
             board.save_outbox(false).unwrap();
             let lines: Vec<String> = std::fs::read_to_string(&ignore).unwrap().lines().map(str::to_owned).collect();
-            assert_eq!(lines, ["own-line", "last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json"], "what stays here is named, even in a .gitignore written first");
+            assert_eq!(lines, ["own-line", "last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json", "save.lock", "*.tmp"], "what stays here is named, even in a .gitignore written first");
         });
     });
 }

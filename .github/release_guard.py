@@ -1,4 +1,4 @@
-"""Resume a release only where the registry has the exact bytes from this build."""
+"""Publish only the archives that were tried; resume only where the registry has their exact bytes."""
 import base64
 import hashlib
 import json
@@ -9,12 +9,14 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import tomllib
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 SDK = "risen-learning"
 CRATES = {"dieidos": "dieidos", "risen-learning-core": "core", SDK: "rust"}
+ARCHIVES = (".crate", ".whl", ".tar.gz", ".tgz")
 
 
 def require(ok, label):
@@ -42,19 +44,40 @@ def version(manifest, name):
     return v
 
 
+def tried(folder="tried"):
+    """The trial prints one number for the archives it installed. A person sets it on the release environment before
+    approving: without it, or with any other archive, nothing is published."""
+    files = sorted((f for f in Path(folder).iterdir() if f.name.endswith(ARCHIVES)), key=lambda f: f.name)
+    kinds = [sum(f.name.endswith(kind) for f in files) for kind in ARCHIVES]
+    require(kinds == [3, 4, 1, 1], "expected three crates, four wheels, one source distribution and one npm archive")
+    lines = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files)
+    require(os.environ.get("TRIED", "").strip() == hashlib.sha256(lines.encode()).hexdigest(),
+            "these archives are not the ones that were tried (variable TRIED of the release environment)")
+
+
+def crate_version(name):
+    return version(tomllib.loads(Path(CRATES[name], "Cargo.toml").read_text("utf8"))["package"], name)
+
+
 def crate(name):
-    manifest = tomllib.loads(Path(CRATES[name], "Cargo.toml").read_text("utf8"))
-    v = version(manifest["package"], name)
-    remote = metadata(f"https://crates.io/api/v1/crates/{name}/{v}")
-    if remote is None:
-        return True
-    entry = remote["version"]
-    require(entry["crate"] == name and entry["num"] == v and entry["yanked"] is False, f"{name} identity or status")
+    v = crate_version(name)
     # Cargo embeds the source revision. Repackage the exact checkout, using the same lock as publish.
     subprocess.run(["cargo", "package", "--locked", "--no-verify", "-p", name], check=True)
-    package = Path("target/package", f"{name}-{v}.crate")
-    require(entry["checksum"] == hashlib.sha256(package.read_bytes()).hexdigest(), f"{name} checksum conflict")
-    return False
+    digest = hashlib.sha256(Path("target/package", f"{name}-{v}.crate").read_bytes()).hexdigest()
+    # The archive kept before the approval is the one that was tried.
+    prepared = Path("prepared", f"{name}-{v}.crate")
+    require(digest == hashlib.sha256(prepared.read_bytes()).hexdigest(), f"{name} differs from the archive that was tried")
+    return not crate_online(name, v, digest)
+
+
+def crate_online(name, v, digest):
+    remote = metadata(f"https://crates.io/api/v1/crates/{name}/{v}")
+    if remote is None:
+        return False
+    entry = remote["version"]
+    require(entry["crate"] == name and entry["num"] == v and entry["yanked"] is False, f"{name} identity or status")
+    require(entry["checksum"] == digest, f"{name} checksum conflict")
+    return True
 
 
 def pypi():
@@ -99,8 +122,25 @@ def npm():
     return False
 
 
+def online():
+    """After the last upload: every registry gives the very bytes that were tried; PyPI alone for a Python release."""
+    every = os.environ.get("PACKAGES") != "python"
+    for attempt in range(20):  # a registry can take a few minutes to show a new version
+        missing = [name for name in CRATES if every and not crate_online(name, v := crate_version(name), hashlib.sha256(
+            Path("prepared", f"{name}-{v}.crate").read_bytes()).hexdigest())]
+        shutil.rmtree("pending", ignore_errors=True)
+        missing += ["PyPI"] * pypi() + ["npm"] * (every and npm())
+        if not missing:
+            return
+        time.sleep(15)
+    require(False, "not online yet: " + ", ".join(missing))
+
+
 if __name__ == "__main__":
     target, = sys.argv[1:]
+    if target in ("tried", "online"):
+        tried() if target == "tried" else online()
+        sys.exit(print(target, "archives verified"))
     publish = pypi() if target == "pypi" else npm() if target == "npm" else crate(target)
     print(target, "publication pending" if publish else "already published, identical content verified")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf8") as output:

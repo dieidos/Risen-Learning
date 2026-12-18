@@ -55,7 +55,7 @@ pub fn simulated(j: &mut Journey, said: &str) {
     j.floor("floor 5 — map.simulate and map.anticipate");
 
     j.step("map.simulate(): the three rules in order, then the new calls; exit code 0 to 3", || {
-        assert!(said.contains("duplicate: none") && said.contains("contradiction: none") && said.contains("silo: none"), "{said}");
+        assert!(said.contains("duplicate: none") && said.contains("contradiction: none") && said.contains("silo: not checked"), "{said}");
         shows(block(said, "Simulation of", Some("Anticipated")));
     });
 }

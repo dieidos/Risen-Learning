@@ -261,6 +261,8 @@ fn rand_suffix() -> String {
 
 #[test]
 fn without_a_post_d492_holds_and_each_absence_says_why() {
+    // never a real post of this computer: `Client::resume` without a post looks for the shared configuration
+    std::env::set_var(risen_learning::post::CONFIG_ENV, std::env::temp_dir().join("risen-learning-tests-no-post").join("desktop.json"));
     let d = door(Arc::new(Mutex::new(Door::default())));
     let p = stand(Arc::new(Mutex::new(Stand::default())));
     let absent = std::env::temp_dir().join("rl-absent").join("desktop.json");

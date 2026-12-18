@@ -1,6 +1,6 @@
 [package]
 name = "dieidos"
-version = "0.1.1"
+version = "0.1.2"
 keywords = ["language", "grammar", "parser"]
 categories = ["parser-implementations"]
 edition = "2021"

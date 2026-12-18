@@ -27,7 +27,7 @@ For responses, data sent and errors, see the [engine reference](docs/ENGINE.md).
 
 Choose one language. For the full run, start in a fresh directory with Git installed. On first use, follow the sign-in prompt and use Google or Microsoft. Iris and HAR need an unlocked system credential store. On Linux, use a desktop session with Secret Service.
 
-Prebuilt Python and Node packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc).
+Prebuilt Python and Node packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc; 2.34 or later for Node).
 
 ### Four Hello Worlds
 
@@ -70,13 +70,13 @@ npx risen-learning hello iris
 npx risen-learning hello har
 ```
 
-To build from source, install stable Rust and run `npm install`, `npm run build:native` and `npm run build` in `typescript/`.
+To build from source, install Rust 1.89 or later and run `npm install`, `npm run build:native` and `npm run build` in `typescript/`.
 
 </details>
 
 <details><summary>Rust · Cargo</summary>
 
-To add the library to your project, run `cargo add risen-learning`. To run the examples, use stable Rust from the unpacked crate or from `rust/` in a full checkout. Keep the full `examples/` directory. The first run compiles the examples and can take several minutes.
+To add the library to your project, run `cargo add risen-learning`. To run the examples, use Rust 1.89 or later from the unpacked crate or from `rust/` in a full checkout. Keep the full `examples/` directory. The first run compiles the examples and can take several minutes.
 
 On Linux, the examples also need the D-Bus development files: `sudo apt install libdbus-1-dev pkg-config` (Debian, Ubuntu) or `sudo dnf install dbus-devel pkgconf-pkg-config` (Fedora).
 
@@ -183,16 +183,64 @@ npx risen-learning hello har --handoff agent-b
 
 </details>
 
-For Rust, see [the local handoffs](docs/DEVELOPERS.md#local-handoffs-on-the-blackboard) and [receipt verification](docs/DATA-SCIENTISTS.md#let-another-agent-verify-the-receipt).
+<details><summary>Rust · A and B</summary>
+
+Run these commands in Bash, from the unpacked crate or `rust/`. Shop and Accounts need an instrumented build to see which functions ran.
+
+```bash
+# Shop
+RUSTFLAGS="-C instrument-coverage" \
+  cargo run --example hello_dev_shop \
+    --features secure-store,observe \
+    -- --handoff agent-a
+RUSTFLAGS="-C instrument-coverage" \
+  cargo run --example hello_dev_shop \
+    --features secure-store,observe \
+    -- --handoff agent-b
+
+# Accounts
+RUSTFLAGS="-C instrument-coverage" \
+  cargo run --example hello_dev_accounts \
+    --features secure-store,observe \
+    -- --handoff agent-a
+RUSTFLAGS="-C instrument-coverage" \
+  cargo run --example hello_dev_accounts \
+    --features secure-store,observe \
+    -- --handoff agent-b
+
+# Iris
+cargo run --example hello_dts_iris \
+    --features secure-store \
+    -- --handoff agent-a
+# Give iris-receipt.json to B. Run the
+# next command in B’s directory.
+cargo run --example hello_dts_iris \
+    --features secure-store \
+    -- --handoff agent-b
+
+# HAR
+cargo run --example hello_dts_har \
+    --features secure-store \
+    -- --handoff agent-a
+# Give har-receipt.json to B. Run the
+# next command in B’s directory.
+cargo run --example hello_dts_har \
+    --features secure-store \
+    -- --handoff agent-b
+```
+
+</details>
+
+More on [the local handoffs](docs/DEVELOPERS.md#local-handoffs-on-the-blackboard) and [receipt verification](docs/DATA-SCIENTISTS.md#let-another-agent-verify-the-receipt).
 
 **Four Hello Worlds. Invent the fifth.** Change the rule in Shop or try your own measurements in Iris.
 Which decisions should a person make? What can another agent verify?
 
 ## For developers
 
-Shop uses the native SDK in each language. The separate `risen-learning map` command requires the Python package, even when launched from Node.
-
 Compare the calls your tests observed with the Map saved in the project. [Run the check in CI](docs/DEVELOPERS.md#in-your-ci-in-four-steps) without signing in.
+
+Shop uses the native SDK in each language. The separate `risen-learning map` command requires the Python package, even when launched from Node.
 
 | Exit code | What to do |
 |---|---|
@@ -340,7 +388,7 @@ You can trace tests, save a Map and run CI without an account. Sign in with Goog
 |---|---|
 | Team | `Client.login()` |
 | Personal | `Client.login(context="personal")` |
-| Resume a saved session | `Client.resume()` |
+| Reuse a saved session | `Client.login()` again |
 | Sign out | `rl.logout()` |
 
 <details><summary>TypeScript</summary>
@@ -371,12 +419,12 @@ try {
 |---|---|
 | Team | `Client::login(None, None)?` |
 | Personal | `Client::login(None, None)?.context("personal")` |
-| Resume a saved session | `Client::resume(None, None)?` |
+| Reuse a saved session | `Client::login(None, None)?` again, with the `secure-store` feature |
 | Sign out | `rl.logout()?` |
 
 </details>
 
-- **Browser sign-in** uses a local callback. Pass `device=False` in Python, `{ device: false }` in TypeScript or `Some(false)` in Rust.
+- **Browser sign-in** uses a local callback. Pass `device=False` in Python, `{ device: false }` with `AsyncClient` in TypeScript or `Some(false)` in Rust.
 - **Session storage** · The SDK uses the system secure store so your processes can reuse the session. `Client.login()` refreshes it when needed. Signing out clears it. If no secure store is available, the SDK warns you and keeps the session in memory only.
 - **Service address** · Set `RISEN_LEARNING_URL` to override `https://ai.dieidos.io`. Use HTTPS, or HTTP on `127.0.0.1` or `[::1]`. Other schemes are refused before connecting (`DOOR_REFUSED`). Each service has its own sign-in.
 - **What you keep locally** is encrypted on this machine; what opens it is kept in the secure store. Without
@@ -467,5 +515,5 @@ Feedback: [open an issue](https://github.com/dieidos/Risen-Learning/issues), or 
 
 ---
 
-[dieidos](https://dieidos.io/en) · [Connect your assistant](https://dieidos.io/en/install?for=engineer) · [SDK library](https://risen-learning.com/en/library/) · [Gatherelay](https://github.com/dieidos/Gatherelay) ·
+[dieidos](https://dieidos.io/en) · [Connect your assistant](https://dieidos.io/en/install?for=engineer) · [SDK library](https://risen-learning.com/en/library/) · [Article: the Riemann hypothesis practised by Risen Learning](https://doi.org/10.5281/zenodo.24686158) ·
 Apache-2.0 ([LICENSE](LICENSE)), except `plugin/` · [Versions](VERSIONS.md) · [Security](SECURITY.md)

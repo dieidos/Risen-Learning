@@ -39,6 +39,8 @@ export interface CoreModule {
   /**what reaches `token` and what it reaches, `{upstream, downstream, cycles}`, in the Map's order. */
   around(factsJson: string, token: string): string;
   judge(text: string): string;
+  /** The lock a save holds, or null when another process still holds it after `waitMs`. */
+  takeLock(path: string, waitMs: number): { readonly held: boolean; release(): void } | null;
   merged(knownJson: string, newerJson: string): string;
   codeFiles(index: Uint8Array): string;
   /** a held path at rest, sealed and opened (AES-256-GCM, the place as associated data). */

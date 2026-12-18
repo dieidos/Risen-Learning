@@ -1,16 +1,13 @@
 // useMap() reuses the active Board or opens one at the Git root. The stored sign-in is optional.
 // simulate() reports duplicates, contradictions and silos. anticipate() previews changes locally.
 // prove(client) sends a graph with request-local numbers. A missing proof leaves a silo open for review.
-//
-// const map = useMap();
-// const changes = map.simulate();
-// const preview = map.anticipate({ without: toCsv });
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { engineDue, withinDue } from "./engine_due.js";
 import { RisenLearningError } from "./browser.js";
+import { alone, local, put } from "./board_parts.js";
 import { core, currentFrame, opened } from "./ideas.js";
 import { askedOnAwait, engineSaid, won } from "./trial_verdicts.js";
 import { Board, ignoreLocal, type Choice } from "./team_board.js";
@@ -71,14 +68,10 @@ export class LiveMap {
   }
 
   /** The Map in Dieidos lines, judged by the Language. */
-  get lines(): string {
-    return this.drawn().lines;
-  }
+  get lines(): string { return this.drawn().lines; }
 
   /** What the Map knows: fingerprints and tokens, never a value or a name. */
-  get facts(): any {
-    return this.drawn().facts;
-  }
+  get facts(): any { return this.drawn().facts; }
 
   /** The Map replayed against the committed one: the three rules, then what is new; its `code`. */
   simulate(): Simulation {
@@ -117,6 +110,8 @@ export class Simulation {
   readonly new: Choice[];
   readonly unread: string[];
   readonly trials: boolean;
+  /** A silo is what no door reaches: without a door, nothing was checked. */
+  readonly #doors: boolean;
   /** What the agent corrected since the last simulation, in plain words. */
   readonly corrected: string[];
   private readonly accepted: string[] = [];
@@ -131,6 +126,7 @@ export class Simulation {
     this.new = drawn.new;
     this.unread = codeUnread(board);
     this.trials = Object.keys(drawn.facts.ideas ?? {}).length > 0;
+    this.#doors = (drawn.facts.code?.doors ?? []).length > 0;
     this.corrected = this.unread.length ? [] : corrected(board, [...this.duplicate, ...this.contradiction, ...this.silo], this.trials, this.accepted);
   }
 
@@ -182,6 +178,7 @@ export class Simulation {
       else if (found.length) out.push(`  ${word}: ${found.length}, to correct`);
       else if (word === "silo" && (this.proven.length || this.notSilo.length)) continue;
       else if (word !== "silo" && !this.trials) out.push(`  ${word}: not checked. It takes trials run under the probes; the code alone does not say it.`);
+      else if (word === "silo" && !this.#doors) out.push("  silo: not checked. It takes a door, named in .risen-learning/doors or accepted with map --accept."); // without a door: never « none »
       else out.push(`  ${word}: none` + (this.trials ? "" : ", in what the code says of itself"));
       out.push(...found.map(said));
     }
@@ -209,10 +206,12 @@ type Kept = { accepted?: boolean; id: string; nature: string; replay: string | n
 /** What the agent corrected since the last simulation: a finding of the rules then, gone now. A
  *  duplicate or a contradiction is said gone only when trials ran (without them, it was not checked, and stays kept).
  *  The findings are kept in `.risen-learning/findings.json`, on this machine: ids, natures and tokens, never a name. */
-function corrected(board: Board, found: Choice[], trials: boolean, accepted: string[]): string[] {
+const corrected = (board: Board, found: Choice[], trials: boolean, accepted: string[]): string[] =>
+  alone(board.dir, () => correct(board, found, trials, accepted));
+function correct(board: Board, found: Choice[], trials: boolean, accepted: string[]): string[] {
   const path = join(board.dir, FINDINGS);
   let before: Kept[] = [];
-  try { if (existsSync(path)) before = JSON.parse(readFileSync(path, "utf8")) as Kept[]; } catch { before = []; }
+  try { before = JSON.parse(local(board.dir, FINDINGS) ?? "[]") as Kept[]; } catch { before = []; }
   const now = new Set(found.map((c) => c.id));
   // an Idea taken out of the code, or not run this time, has no name here
   const named = (token: string) => { const name = board.name(token); return name === token ? "an Idea no longer run" : name; };
@@ -226,7 +225,7 @@ function corrected(board: Board, found: Choice[], trials: boolean, accepted: str
   if (existsSync(board.dir) && statSync(board.dir).isDirectory()) {
     ignoreLocal(board.dir);
     kept.push(...found.map((c) => ({ id: c.id, nature: c.nature, replay: c.replay, subject: [...c.subject] })));
-    writeFileSync(path, JSON.stringify(kept, null, 1) + "\n");
+    put(path, JSON.stringify(kept, null, 1) + "\n");
   }
   return gone;
 }
@@ -278,7 +277,8 @@ function engineClient(): Promise<Presenter | null> {
   engine ??= (async () => {
     withinDue(ENGINE_WAIT.ms);
     const chain = keptDoorFrom.keychain();
-    return (await keptDoorFrom.client(chain)) as Presenter | null;
+    const made = await keptDoorFrom.client(chain);
+    return made && { context: "personal", request: (req: any) => made.request(req) }; // the developer's own requests
   })().catch(() => null);
   return engine;
 }
@@ -287,9 +287,7 @@ function engineClient(): Promise<Presenter | null> {
 function keptSignInHere(): boolean {
   try {
     return keptHere(keptDoorFrom.keychain(), door(), fixedClientId());
-  } catch {
-    return false;
-  }
+  } catch { return false; }
 }
 
 /** `work()` waited for `ENGINE_WAIT` at most; whatever it throws is kept here: its text is never said. */
@@ -331,8 +329,8 @@ export function trialGames(board: Board, labels?: string[]): { games: Games | nu
   return { games: game && { request: game[0], byRef: game[1], byNumber: game[2] }, why };
 }
 
-function gamesSaid(board: Board, got: any, { byRef, byNumber }: Games): string[] {
-  const data = [got, byRef, byNumber.map(t => board.name(t))];
+function gamesSaid(board: Board, got: any, { byRef, byNumber, request }: Games): string[] {
+  const data = [got, byRef, byNumber.map(t => board.name(t)), request];
   return JSON.parse(core().reply("game", JSON.stringify(data)) ?? "[]");
 }
 

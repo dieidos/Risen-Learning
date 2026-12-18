@@ -68,7 +68,7 @@ def test_each_test_is_a_trial_and_the_map_follows_the_summary(pytester):
     said = result.stdout.str()
     assert "Map of shop-team" in said and "Simulation of shop-team" in said and "new call: to_csv" in said
     assert result.ret == 0 and (pytester.path / ".risen-learning" / "last-run.json").is_file()
-    assert (pytester.path / ".risen-learning" / ".gitignore").read_text(encoding="utf-8").split() == ["last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json"]
+    assert (pytester.path / ".risen-learning" / ".gitignore").read_text(encoding="utf-8").split() == ["last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json", "save.lock", "*.tmp"]
 
 
 def test_check_fails_a_green_run_only_when_the_replay_does_not_hold(pytester):
@@ -105,6 +105,15 @@ def test_a_failing_test_keeps_its_own_exit(pytester):
     shop(pytester)
     pytester.makepyfile(test_more="def test_red():\n    assert False\n")
     assert run(pytester, "--probes=check").ret == 1
+
+
+def test_a_saved_map_that_lost_a_file_stops_the_run_in_one_line(pytester):
+    shop(pytester)
+    folder = pytester.mkdir(".risen-learning")
+    (folder / "map.aimer").write_bytes(b"a saved Map")
+    result = run(pytester, "--probes")
+    assert result.ret == 3 and "INTERNALERROR" not in result.stdout.str() + result.stderr.str()
+    assert "Restore from git" in result.stderr.str() and [p.name for p in folder.iterdir()] == ["map.aimer"]
 
 
 if __name__ == "__main__":

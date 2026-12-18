@@ -327,6 +327,10 @@ impl Ledger {
     /// Refused (`BYPASS_NOT_SAVED`) while the run shows a bypassed check: a bypass never enters the Map;
     /// the code is fixed, then saved. The Map it writes holds no bypass, a Map committed before included.
     pub fn committed(&self, known: &crate::map::Facts, revision: Option<&str>) -> Result<crate::map::Facts, Refused> {
+        let salt = self.idea(crate::map::SALT_MARK);
+        if known.salt_mark.as_ref().is_some_and(|kept| *kept != salt) {
+            return Err(Refused::SaltMalformed);
+        }
         let facts = self.facts(revision);
         let renames = crate::code::renames(known, &facts, &self.code);
         let known = known.renamed(&renames);
@@ -335,6 +339,7 @@ impl Ledger {
         }
         let mut next = known.merged(&facts);
         next.bypasses.clear();
+        next.salt_mark = Some(salt);
         Ok(next)
     }
 

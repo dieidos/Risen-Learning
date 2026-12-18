@@ -5,16 +5,50 @@
 // the Map keeps tokens. A repository without an index, or whose index is older than its code, is said so on the Map.
 // Beside the index, `index.scip.sum` holds the SHA-256 of each file it read: when it is there, the index
 // is judged by what the files hold, not by their dates, so an index committed with the code holds after a clone.
+// Beside its digests, a file the index read that is gone, or a file of its languages come since, makes it old too: the
+// module an agent adds is never left out of the Map.
 import { createHash } from "node:crypto";
 import {
-  closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, statSync,
+  closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
+  statSync,
 } from "node:fs";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { core, type CoreLedger } from "./ideas.js";
 
 const INDEX = "index.scip";
 /** The SHA-256 of each file the index read, one `digest  path` a line: freshness by content. */
 const SUM = "index.scip.sum";
+
+/** Folders the code of a repository is not written in: tools, builds, environments (the same in the three languages). */
+const SKIP = ["node_modules", "target", "__pycache__", "site-packages", "dist", "build"];
+/** The digest written for a file the indexer was shown and did not read: it was there, so it is not new. */
+const SEEN = "0".repeat(64);
+
+/** A path the index gives that lies in the repository, where its code is written: relative, in no SKIP folder. */
+function ours(file: string): boolean {
+  const parts = file.split("/");
+  return !!parts[parts.length - 1] && !file.includes(":")
+    && parts.slice(0, -1).every((p) => p !== "" && p !== ".." && !p.startsWith(".") && !SKIP.includes(p));
+}
+
+/** The files of the repository in the languages the index read (by their last suffix), relative, sorted. Neither hidden
+ *  files and folders nor SKIP folders, an environment (`pyvenv.cfg`) or a deeper root (its own index); links are not
+ *  followed. */
+function candidates(root: string, files: string[]): string[] {
+  const suffixes = new Set(files.filter(ours).map((f) => extname(f.split("/").pop()!)).filter((s) => s));
+  const out: string[] = [];
+  const walk = (dir: string, rel: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.name.startsWith(".")) continue;
+      const path = join(dir, e.name), at = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (!SKIP.includes(e.name) && !existsSync(join(path, "pyvenv.cfg")) && !existsSync(join(path, INDEX))) walk(path, at);
+      } else if (e.isFile() && suffixes.has(extname(e.name))) out.push(at);
+    }
+  };
+  walk(root, "");
+  return out.sort();
+}
 
 /** The digests beside the index, by file; undefined when there are none (then the dates judge). */
 function readSum(root: string): Map<string, string> | undefined {
@@ -110,13 +144,20 @@ export function readCode(ledger: CoreLedger, roots: string[]): { names: Map<stri
     let stale = false;
     for (const file of files) {
       const asked = resolve(root, file);
-      if (!existsSync(asked)) continue;
+      if (!existsSync(asked)) {
+        if (sums !== undefined && (sums.get(file) ?? SEEN) !== SEEN) stale = true; // a file the index read is gone
+        continue;
+      }
       const path = realpathSync(asked); // a link that leaves the repository is not followed
       if (!path.startsWith(inside) || !statSync(path).isFile()) continue;
       const raw = readFileSync(path);
       if (sums === undefined) newest = Math.max(newest, statSync(path).mtimeMs);
       else if (sums.get(file) !== digest(raw)) stale = true;
       texts[file] = raw.toString("utf8");
+    }
+    if (sums !== undefined && !stale) { // a file of its languages that neither the index nor its digests know: come since
+      const known = new Set([...files, ...sums.keys()]);
+      stale = candidates(root, files).some((f) => !known.has(f));
     }
     if (stale || (sums === undefined && newest > statSync(index).mtimeMs)) { unread.push(`${name}: ${INDEX} is older than the code; write it again`); continue; }
     if (Object.keys(texts).some((f) => f.endsWith(".py"))) unread.push(`${name}: its Python functions are read by the Python package`);

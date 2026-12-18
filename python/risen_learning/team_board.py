@@ -16,17 +16,15 @@ import secrets
 import subprocess
 
 from . import code as _code
-from . import probe
+from . import map_files, probe
 from .ideas import Held, Idea, Session, _observer, _open, _session, result, use_idea  # noqa: F401
-from .refusals import NO_CALLER, StaleMap, for_whom
+from .refusals import NO_CALLER, StaleMap, check_complete, for_whom
 
 #: A salt comes with a clone: read as untrusted, at most this many bytes (it is 65). Owner-only (0600) on Unix; on
 #: Windows the folder's rights apply.
 SALT_BYTES = 1024
-#: What stays on this machine, never committed: the last run, the outbox, the trials' labels and ranks.
 #: The nature of the Choice `use_choice("…")` opens (`choice.py`).
 _RAISED_HAND = "raised_hand"
-LOCAL_ONLY = ("last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json")
 # a Choice's words, a Choice, what the Map drew, a result's thread (board_words.py)
 from .board_words import _ID, _NATURE_SAYS, _PLAIN, _POINT, Choice, Drawn, Thread  # noqa: F401
 
@@ -70,22 +68,20 @@ class Board(Session):
         self._unknown_doors: list[str] = []  # named in .risen-learning/doors, absent from the code read
         self.observed = False
         self._observing = observe  # measured on: observing costs a quarter more a probed call
-        super().__init__(self._salt(), who=who, by=by, revision=revision, change=change)
+        self._salt_read = self._salt()
+        super().__init__(self._salt_read, who=who, by=by, revision=revision, change=change)
         self._revision = revision
-        known = self.dir / "map.json"
         try:
-            self._known = known.read_text(encoding="utf-8") if known.exists() else None
+            self._known, refused = map_files.saved(self.dir)
         except UnicodeDecodeError:
             raise ValueError("MAP_MALFORMED") from None
-        self._check_lines()
+        map_files.check_salt(self._ledger, self._known)
+        self._check_lines(refused)
 
-    def _check_lines(self) -> None:
+    def _check_lines(self, refused: "str | None") -> None:
         """the committed Map's lines (`map.aimer`) are what its facts say, and every one is Dieidos. A file touched
         by hand is refused by its name: `FILE_REFUSED`, the Language's refusal, or `MAP_LINES_EDITED`."""
         lines = self.dir / "map.aimer"
-        if self._known is None or not lines.exists():
-            return
-        refused = probe._core().map_file_refusal(self._known, lines.read_bytes())
         if refused == "MAP_LINES_EDITED":
             self._stale(lines)
         elif refused:
@@ -103,10 +99,12 @@ class Board(Session):
         return self
 
     def __exit__(self, *exc) -> None:
-        _observer.stop(self)
-        if self.passages():
-            self._keep_run()  # the trial closes with the run: what `risen-learning map` replays
-        super().__exit__(*exc)
+        try:
+            _observer.stop(self)
+            if self.passages():
+                self._keep_run()  # the trial closes with the run: what `risen-learning map` replays
+        finally:
+            super().__exit__(*exc)
 
     def _place(self, idea: Idea) -> None:
         """Where an Idea's function lies in the code: what tells a renamed Idea from a new one."""
@@ -153,6 +151,7 @@ class Board(Session):
         inside = path.resolve().is_relative_to(self.dir.parent.resolve())
         if self.dir.is_symlink() or path.is_symlink() or not inside:
             raise OSError(f"{path}: a link, refused (the salt is read and written in the repository only)")
+        check_complete(self.dir)
         if path.exists():
             data = _code.read_bounded(path, SALT_BYTES)
             if data is None:
@@ -281,13 +280,11 @@ class Board(Session):
         if self._door is None:
             return
         points = set(json.loads(self._ledger.hand_points(self._known)))
-        outbox = self.dir / "outbox.json"
-        if outbox.is_file():
-            try:
-                posted = json.loads(outbox.read_text(encoding="utf-8"))
-                points |= {c["choice"]["point"] for c in posted if c["choice"]["nature"] == "raised_hand"}
-            except (ValueError, KeyError, TypeError):
-                pass  # an outbox touched by hand: its points are not read, and nothing is refused
+        try:
+            posted = json.loads(map_files.local(self.dir / "outbox.json") or "[]")
+            points |= {c["choice"]["point"] for c in posted if c["choice"]["nature"] == "raised_hand"}
+        except (ValueError, KeyError, TypeError):
+            pass  # an outbox touched by hand: its points are not read, and nothing is refused
         for point in sorted(points):
             try:
                 answer = self._door({"type": "read", "point": point})
@@ -339,8 +336,7 @@ class Board(Session):
 
 
     def _ranks(self) -> dict:
-        path = self.dir / "trials.json"
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        return json.loads(map_files.local(self.dir / "trials.json") or "{}")
 
     def outbox(self, *, names: bool = False) -> list[dict]:
         """The open Choices as the plugin posts them: `{"content": …, "choice": {"id", "nature", "point", "trial",
@@ -369,14 +365,17 @@ class Board(Session):
     def save_outbox(self, *, names: bool = False) -> pathlib.Path:
         """Writes the open Choices, ready for the plugin, to `.risen-learning/outbox.json`, and keeps the trials'
         ranks in `.risen-learning/trials.json`. The AI tool reads the outbox and asks the person, Choice by Choice."""
-        out = self.outbox(names=names)
         self.dir.mkdir(parents=True, exist_ok=True)
-        _ignore_local(self.dir)  # the outbox and the trials' labels stay on this machine
-        (self.dir / "trials.json").write_text(json.dumps(self._pending_ranks, indent=1, sort_keys=True) + "\n",
-                                              encoding="utf-8")
+        return self._write_outbox(names)
+
+    @map_files.one_at_a_time
+    def _write_outbox(self, names: bool) -> pathlib.Path:
+        out = self.outbox(names=names)
+        map_files.ignore_local(self.dir)  # the outbox and the trials' labels stay on this machine
+        map_files.put(self.dir / "trials.json", json.dumps(self._pending_ranks, indent=1, sort_keys=True) + "\n")
         path = self.dir / "outbox.json"
         out += self._hands_kept(path, out)
-        path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        map_files.put(path, json.dumps(out, ensure_ascii=False, indent=1) + "\n")
         return path
 
     def _hands_kept(self, path: pathlib.Path, out: list) -> list:
@@ -385,7 +384,7 @@ class Board(Session):
         precedent is read AND the committed Map holds it, which reads it from then on (after a yes, a run that
         does not raise it again must not make the next « no » Silence); a new caller once the door lets it in."""
         try:
-            before = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+            before = json.loads(map_files.local(path) or "[]")
             committed = set(json.loads(self._ledger.hand_points(self._known)))
             ids = {e["choice"]["id"] for e in out}
 
@@ -416,6 +415,7 @@ class Board(Session):
         choice = {"id": cid, "nature": nature, "point": point, "trial": trial, **({"trial_end": True} if end else {})}
         return {"content": f"{_PLAIN[nature]} (point {point})", "choice": choice}
 
+    @map_files.run_writer
     def _keep_run(self) -> "pathlib.Path | None":
         """The ledger of this run, kept on this machine for `risen-learning map anticipate`: fingerprints
         and shapes, trial labels and the codes given as `who=`; never a value. Ignored by git, never committed. The
@@ -423,16 +423,18 @@ class Board(Session):
         there, and a person decides them with the plugin."""
         if not self.dir.is_dir():
             return None
-        _ignore_local(self.dir)
+        map_files.ignore_local(self.dir)
         path = self.dir / "last-run.json"
         with self._lock:
-            path.write_text(self._ledger.to_json(), encoding="utf-8")
+            # A crash while replacing the pair must not attach old verdicts to new tests.
+            map_files.put(self.dir / "verdicts.json", "null\n")
+            map_files.put(path, self._ledger.to_json())
             # each trial's verdict by its rank in the run, and nothing else: no label, no message, no duration;
             # replaced at each run
             passages = self.passages()
             order = list(dict.fromkeys(p["trial"] for p in passages if p.get("trial") is not None))
             ranks = [[n, self._won(t, passages)] for n, t in enumerate(order, 1)]
-            (self.dir / "verdicts.json").write_text(json.dumps(ranks) + "\n", encoding="utf-8")
+            map_files.put(self.dir / "verdicts.json", json.dumps(ranks) + "\n")
         self.save_outbox()  # the Choices this run opened, ready for the plugin: never a name
         return path
 
@@ -442,30 +444,23 @@ class Board(Session):
         self._read_code()
         with self._lock:
             facts = self._ledger.committed_json(self._known, self._revision)
-        self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "map.json").write_text(facts, encoding="utf-8")
-        (self.dir / "map.aimer").write_bytes(probe._core().map_file(facts))
+        map_files.ignore_local(self.dir)
+        map_files.write(self.dir, self._salt_read, self._known, facts, probe._core().map_file(facts))
         # Mark only findings present in this successful save. A bypass exits before this point.
-        path = self.dir / "findings.json"
+        self._accept_findings(self.dir / "findings.json")
+        self._known = facts
+        return self.dir
+
+    @map_files.one_at_a_time
+    def _accept_findings(self, path: pathlib.Path) -> None:
         if path.is_file() and not path.is_symlink():
             ids = {c.id for c in self._choices() if c.replay}
             try:
-                rows = json.loads(path.read_text(encoding="utf-8"))
+                rows = json.loads(map_files.read(path))
                 if isinstance(rows, list) and all(isinstance(row, dict) for row in rows):
                     for row in rows:
                         if row.get("id") in ids:
                             row["accepted"] = True
-                    path.write_text(json.dumps(rows, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+                    map_files.put(path, json.dumps(rows, indent=1, sort_keys=True) + "\n")
             except (OSError, ValueError, TypeError):
                 pass  # A missing local history must not undo the committed Map.
-        self._known = facts
-        return self.dir
-
-
-def _ignore_local(folder: pathlib.Path) -> None:
-    """`.risen-learning/.gitignore` names what stays on this machine; a line missing from an existing one is added."""
-    ignore = folder / ".gitignore"
-    kept = ignore.read_text(encoding="utf-8").splitlines() if ignore.exists() else []
-    missing = [name for name in LOCAL_ONLY if name not in kept]
-    if missing:
-        ignore.write_text("".join(f"{line}\n" for line in [*kept, *missing]), encoding="utf-8")

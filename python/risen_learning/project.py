@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 from . import code as _code
-from . import probe
+from . import map_files, probe
 
 #: A manifest says which language a folder's code is, and so which indexer reads it.
 MANIFESTS = {"pyproject.toml": "python", "setup.py": "python", "package.json": "typescript", "Cargo.toml": "rust"}
@@ -213,6 +213,17 @@ def size(drawn, board) -> "tuple[int, int]":
     return len(board._code_names or {}), max(len(doors), 1 if board._code_names else 0)
 
 
+def joined(apart: int, say) -> int:
+    """What `map --save` says in a git merge: both Maps are joined, and what each side changed in its own way. Nothing
+    of the code is read and no run is used: this one was made before the merge."""
+    say("Joined both sides of the merge. Saved to .risen-learning/.")
+    if apart:
+        say(f"Both sides changed {counted_as(apart, 'result')}, each in its own way: neither is accepted. Check that the "
+            "merged code gives the one you want.")
+    say("Run your tests again, then risen-learning map simulate, before you commit the merge.")
+    return 1 if apart else 0
+
+
 def run(folder: str, *, do_index=True, accept=None, refuse=(), save=False, list_all=False, level="module",
         replay_only=False, say=print) -> int:
     """`risen-learning map` (or `map simulate`). 0 everything holds; 1 a rule broken; 2 a Choice waits; 3 the code
@@ -222,6 +233,10 @@ def run(folder: str, *, do_index=True, accept=None, refuse=(), save=False, list_
     from .saved_board import SavedBoard
 
     project = pathlib.Path(folder).resolve()
+    if save and map_files.in_conflict(project / ".risen-learning"):
+        apart = map_files.join(project / ".risen-learning")
+        if apart is not None:
+            return joined(apart, say)
     found, left = survey(project)
     if not found and not (project / ".risen-learning" / "last-run.json").is_file():
         say(f"No code found in {project}: no pyproject.toml, setup.py, package.json or Cargo.toml outside what git ignores.")
@@ -267,6 +282,7 @@ def run(folder: str, *, do_index=True, accept=None, refuse=(), save=False, list_
             if len(ranked) > SHOWN:
                 say(f"  … and {counted_as(len(ranked) - SHOWN, 'more folder')}")
             say("  (each door: --list)")
+    own_run(project / ".risen-learning")
     board = (SavedBoard if save else Board)(project.name, root=project, code=paths, observe=False)
     say(last_run(board))
     drawn = board._draw(level=level)
@@ -324,17 +340,19 @@ def _when(path: pathlib.Path) -> str:
 
 #: What a refusal of the Map's files means, and what to do, by the name the core gives it (never what the file holds).
 UNREADABLE = {
-    "SALT_MALFORMED": "salt is not a salt. Restore it from git",
-    "MAP_MALFORMED": "map.json is not a Map. Restore it from git, or resolve the merge conflict",
-    "CONTEXT_MALFORMED": "last-run.json is not a run. Delete it, then run your tests again (pytest --probes)",
+    "SALT_MALFORMED": "salt is not a salt. Restore it from git. In a git merge, see 'Merge two Maps' in the developer guide",
+    "MAP_MALFORMED": "map.json is not a Map. In a git merge, run risen-learning map --save: it joins both sides. Otherwise restore it from git",
+    "CONTEXT_MALFORMED": "last-run.json is not a run of this Map. Run your tests again (pytest --probes) to replace the incomplete run",
     "FILE_REFUSED": "map.aimer is damaged. Delete it, then run risen-learning map --save to write it again from map.json",
 }
 
 
 def unavailable(error: Exception) -> str:
     """One line on why the Map cannot be given: the file, the reason, what to do. Never a word of the file's content."""
-    from .refusals import STALE, StaleMap
+    from .refusals import STALE, ForeignSalt, LostFile, MovedMap, StaleMap
 
+    if isinstance(error, (LostFile, MovedMap, ForeignSalt)):
+        return f"Map unavailable: {error}."
     if isinstance(error, StaleMap):
         return f"Map unavailable: .risen-learning/{STALE}."
     name = str(error).rsplit(": ", 1)[-1]
@@ -355,21 +373,49 @@ def _code_name(name: str) -> bool:
     return name.replace("_", "").isalnum() and name.isupper()
 
 
+def own_run(folder: pathlib.Path) -> None:
+    """A run is kept under the Map's salt, and stays here, out of git, when the Map's files go: without that salt, its
+    fingerprints match nothing a new one would give."""
+    from .refusals import check_complete
+
+    check_complete(folder)
+    if (folder / "last-run.json").is_file() and not (folder / "salt").exists():
+        raise ValueError("CONTEXT_MALFORMED")
+
+
 def last_run(board) -> str:
-    """The trials of the last run under the probes, kept on this machine, read back into the Board: what the Map,
-    its replay and `map --save` know beyond the code alone. Says which run it is."""
+    if not board.dir.is_dir():
+        return _read_run(board)
+    with map_files.alone(board.dir) as safe:
+        if safe is None:
+            raise map_files.MovedMap(map_files.BUSY)
+        return _read_run(board, safe)
+
+
+def _read_run(board, safe=True) -> str:
+    """Read both files under one lock. A missing verdict never counts as success."""
     kept = board.dir / "last-run.json"
-    if not kept.is_file():
+    raw = map_files.local(board.dir / "verdicts.json")
+    if raw is not None and raw.strip() == "null":
+        raise ValueError("CONTEXT_MALFORMED")
+    run = map_files.local(kept)
+    if run is None:
         return "  Trials: none kept here; run your tests under the probes (pytest --probes) to replay them."
-    board._ledger = probe._core().Ledger.from_json(board._salt(), kept.read_text(encoding="utf-8"))
-    try:  # each trial's verdict, by its rank in the run
-        order = list(dict.fromkeys(p["trial"] for p in board.passages() if p.get("trial") is not None))
-        ranks = json.loads((board.dir / "verdicts.json").read_text(encoding="utf-8"))
-        board._verdicts = {order[n - 1]: won for n, won in ranks if isinstance(n, int) and 0 < n <= len(order)
-                           and isinstance(won, bool)}
-    except (OSError, ValueError, TypeError):
-        board._verdicts = {}
-    return f"  Trials: the run of {_when(kept)} (pytest --probes)"
+    board._ledger = probe._core().Ledger.from_json(board._salt(), run)
+    order = list(dict.fromkeys(p["trial"] for p in board.passages() if p.get("trial") is not None))
+    board._verdicts = {}
+    try:
+        ranks = json.loads(raw or "null")
+        if safe and isinstance(ranks, list) and len(ranks) == len(order) and all(
+            isinstance(row, list) and len(row) == 2 and type(row[0]) is int and row[0] == n
+            and type(row[1]) is bool for n, row in enumerate(ranks, 1)
+        ):
+            board._verdicts = {label: row[1] for label, row in zip(order, ranks)}
+    except (ValueError, RecursionError):
+        pass
+    board._unknown_verdicts = set(order).difference(board._verdicts)
+    note = " Verdicts unknown. Run the tests again before asking for advice." if board._unknown_verdicts else ""
+    return f"  Trials: the run of {_when(kept)} (pytest --probes){note}"
 
 
 def anticipate(folder: str, *, only=(), without=(), rerun=False, say=print) -> int:
@@ -385,8 +431,11 @@ def anticipate(folder: str, *, only=(), without=(), rerun=False, say=print) -> i
     if not kept.is_file():
         say("No run kept yet: run your tests under the probes (pytest --probes), or add --run.")
         return 3
+    own_run(project / ".risen-learning")
     board = Board(project.name, root=project, code=[r for r, _ in survey(project)[0]] or None, observe=False)
-    last_run(board)
+    summary = last_run(board)
+    if getattr(board, "_unknown_verdicts", None):
+        say(summary)
     when = _when(kept)
     said = ", ".join([*(f"only {x}" for x in only), *(f"without {x}" for x in without)])
     drawn = board._draw(only=list(only) or None, without=list(without) or None,

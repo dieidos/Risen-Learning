@@ -1,6 +1,6 @@
 # Risen Learning — for developers
 
-**Your coding agents pass the tests. What did they miss?**
+**Steer your AI agents' code. See what they skipped.**
 
 [Shop](#the-shop) catches an access check that disappeared even though every test passed.
 [Accounts](#pass-an-open-question-from-agent-a-to-agent-b) shows how a second agent can pick up an open question without asking it again.
@@ -177,7 +177,7 @@ for (const choice of useChoice())
   console.log(String(choice));
 ```
 
-**Rust**
+**Rust 1.89+**
 
 ```bash
 cargo add risen-learning
@@ -253,7 +253,7 @@ All three report the same two new items. Here’s an excerpt from a project name
 >
 > `contradiction: none`
 >
-> `silo: none`
+> `silo: not checked. It takes a door, named in .risen-learning/doors or accepted with map --accept.`
 >
 > `New, to decide: 2`
 >
@@ -296,7 +296,7 @@ All three report the same two new items. Here’s an excerpt from a project name
 - Rust · `use_map()`
 
 **Compare with the committed Map.** A broken rule goes back to the agent (code 1). What is new goes to a person (code 2).
-With a saved sign-in (`risen-learning login`), the SDK also asks the engine about silos and similar trials. It sends a
+With a saved sign-in (`risen-learning login`), the SDK also asks the engine about silos, similar trials and skipped calls. It sends a
 numbered graph, result shapes and verdicts, never a value or a name. In TypeScript, every `await`, even an implicit one,
 sends the request. The answer is something to look at: the exit code does not change.
 
@@ -305,8 +305,8 @@ sends the request. The answer is something to look at: the exit code does not ch
 - Rust · `map.simulate()`
 
 **Preview without some runs.** The Map is redrawn without the runs you name, by their label or by a function they called.
-Nothing is written. It does not predict what would break. With a saved sign-in, the engine says which earlier run the last
-one looks like. It receives result shapes and verdicts. The redrawn Map stays on your machine.
+Nothing is written. It does not predict what would break. With a saved sign-in, the engine names an earlier run to look at: one the last run looks like, or one with a call the last
+run skipped. With no such run, it stays silent. It receives result shapes and verdicts. The redrawn Map stays on your machine.
 
 - Python · `map.anticipate(only=…, without=…)`
 - TypeScript · `map.anticipate({ only, without })`
@@ -318,26 +318,24 @@ one looks like. It receives result shapes and verdicts. The redrawn Map stays on
 - `contradiction` — A result changes or a caller bypasses a check.
 - `silo` — No observed test reaches this code.
 
-Findings stay local. Review them before running `risen-learning map --save`. A bypass prevents saving.
-Saving a duplicate or changed result accepts a baseline and lists the findings. Exit 1 still reports the finding
-from that run. On the next checked simulation, “Accepted in the Map” identifies accepted findings and
-“Corrected since the last simulation” identifies findings that disappeared without acceptance. This comparison
-uses local `findings.json` history. An unreadable Map or salt returns exit 3. A
-silo is reported as "to look at", never "useless", until the engine proves it. The Map holds tokens and fingerprints,
-never a name or a value; the names appear on your screen only. `use_map()` opens the run at the root of the git
-repository, where `.risen-learning/` lives (the salt and the committed Map; `last-run.json` and `findings.json`, kept
-out of git). The run is kept when the process exits in TypeScript, with the program's name as its label, and when the
-Map is dropped in Rust.
+Review findings locally before saving. A bypass blocks the save. Saving a duplicate or changed result accepts it
+as the baseline and still reports exit 1 for that run. A silo marked “to look at” needs investigation.
+
+The next simulation compares findings with local `findings.json` history. “Accepted in the Map” marks findings
+you saved. “Corrected since the last simulation” marks those that disappeared without acceptance.
+
+**What travels with the project.** `use_map()` opens the Map at the Git root. Commit `salt`, `map.json` and
+`map.aimer` together. The Map records tokens and fingerprints. Names and raw values stay out of it.
+Keep `last-run.json`, `verdicts.json` and `findings.json` local. TypeScript records the run on process exit
+under the program’s name. Rust records it when the Map is dropped.
 
 In Rust, a named function is known by its path; a closure reads as the function it is written in: give the functions
 you want to follow a name. A build without debug assertions (`--release`) does not read the call stack above a probed
 function: name your entry points, one a line, in `.risen-learning/doors`, or no silo is presented to the engine ("no
 entry seen").
 
-**The simulation's code**: 0, everything holds; 1, a duplicate or a contradiction, which the agent corrects; 2, something
-new waits for a person; 3, the code could not be read. 1 comes before 2; a silo not proven changes nothing. 1 and 2
-block the merge only if your CI replays the Map: it runs your tests under the probes, then
-`risen-learning map simulate`. Nothing blocks a merge on its own.
+**Reading a simulation.** A finding that needs a fix takes priority over a new call that needs review.
+An unconfirmed silo does not change the [CI exit code](#in-your-ci-in-four-steps).
 
 ## Words you'll see
 
@@ -621,11 +619,38 @@ Both examples have three scenes. In Python, Accounts also shows how to focus on 
 | 0 | nothing changed in the structure | nobody |
 | 1 | an agent duplicated a function, went round a required function (an access check, say), or changed what a test returns | the agent fixes it, from the message. `risen-learning map --save` refuses a bypassed check: it writes nothing, names each one and exits 1, until the code is fixed. A changed result or a duplicate can be saved: keep `risen-learning map --save` for a person, and review changes to `.risen-learning/`. |
 | 2 | a new call appeared in the graph | a person approves it, then commits the new baseline (`risen-learning map --save`) |
-| 3 | the code could not be read | nobody: nothing is claimed. The job fails too: index the code, then run it again |
+| 3 | the SDK could not read the code, the Map or a complete test run | Follow the diagnostic. Rebuild a stale index, restore missing Map files from the same commit, or rerun interrupted tests under the probes. |
 
-Exit 0 means "in line with the baseline your team approved". It never means "correct". Exits 1 and 2 block a
-merge only if your CI runs step 4: nothing blocks a merge on its own. `risen-learning map --save` exits 2 while a decision
-still waits: the Map is saved all the same.
+Exit 0 means the run matches the approved baseline. Your CI must run step 4 and require it to pass to block a merge.
+A save with a pending decision records the Map and exits with 2. The decision stays open.
+
+## Recover a Map or a test run
+
+| What you see | What to do |
+|---|---|
+| Another save is in progress | Wait for it to finish, then retry. |
+| `ACTS_MOVED` after another agent saved | Your save wrote nothing. Run your tests again before saving. The last local run may belong to the other agent. |
+| Missing or unreadable `map.json` or `salt` (exit 3) | For a Git conflict, [merge the Maps](#merge-two-maps). Otherwise restore all three Map files from the same good commit. |
+| Only `map.aimer` is missing | Run `risen-learning map --save` to rebuild it. |
+| A write stopped while replacing test verdicts | Both `risen-learning map` and `risen-learning map --save` exit with 3. Rerun the tests under the probes before retrying. |
+| The drive does not support file locks | Use one writer at a time. The SDK keeps the run, reads its verdicts as unknown and withholds them from the engine. |
+
+## Merge two Maps
+
+Two branches that each saved the Map can conflict on `map.json` and `map.aimer`. Git keeps both sides. Do not edit these
+files by hand. If git reports no conflict on them, skip step 2: your test run shows what the merged code gives.
+
+1. Resolve the conflicts in your code.
+2. Run `risen-learning map --save`. It reads the common ancestor and both branches from Git, without using the
+   last local test run. It counts shared observations once and keeps changes made on just one side.
+   If both sides changed the same result differently, it reports the conflict count and exits with 1.
+   The next run compares against the original result, if there was one. Neither conflicting result becomes the baseline.
+3. Run your tests again, then `risen-learning map simulate`. Check that the merged code gives the results you want:
+   they can differ from both branches. Then run `risen-learning map --save`.
+4. Add `.risen-learning/` and commit the merge.
+
+If `salt` is in conflict too, each branch had started its own Map. Two salts cannot be joined: keep one side with
+`git checkout --ours -- .risen-learning/`, then follow steps 3 and 4. Your tests add the other side's functions.
 
 ## CI recipes by language
 
@@ -723,7 +748,7 @@ access check is not seen. The instrumented build writes `*.profraw` files: add t
 pip install risen-learning
 # Node 20+: the library
 npm i risen-learning
-# Rust: the library
+# Rust 1.89+: the library
 cargo add risen-learning
 ```
 
@@ -772,12 +797,12 @@ npx risen-learning hello shop
 npx risen-learning hello accounts
 ```
 
-Run `test/hello_dev_shop.ts` or `test/hello_dev_accounts.ts` to see the code and output side by side.
+From a checkout of the repository, run `test/hello_dev_shop.ts` or `test/hello_dev_accounts.ts` to see the code and output side by side.
 Both use `test/hello_dev_world.ts` for the shared steps. The online check sends a numbered graph. Signed-in simulations can also send result shapes and test verdicts.
 
 ### Rust
 
-Use stable Rust from the unpacked crate or the repository’s `rust/` directory. Run these commands in Bash. For PowerShell, see [Rust setup](../rust/README.md#powershell).
+Use Rust 1.89 or later from the unpacked crate or the repository’s `rust/` directory. Run these commands in Bash. For PowerShell, see [Rust setup](../rust/README.md#powershell).
 
 ```bash
 RUSTFLAGS="-C instrument-coverage" \
@@ -853,7 +878,7 @@ functions under `use_idea`, and keeps `.risen-learning/` at the root of the git 
 so when pytest's root is another folder); the team's name is the `risen_learning_team` ini option, else that root folder's name.
 The repository is the one of pytest's root: in a repository nested in another, add a `pytest.ini`.
 
-pytest knows `--probes` only where `risen-learning` is installed, in the Python that runs pytest; otherwise it says `unrecognized arguments: --probes`. From a clone: `pip install ./python` (it builds the tracing core: Rust needed), or, without installing, `pytest -p risen_learning.pytest_plugin --probes` with `python/` on `PYTHONPATH`.
+pytest knows `--probes` only where `risen-learning` is installed, in the Python that runs pytest; otherwise it says `unrecognized arguments: --probes`. From a clone: `pip install ./python` (it builds the tracing core: Rust needed), or, without installing, `python core/build_bindings.py` (Rust needed) then `pytest -p risen_learning.pytest_plugin --probes` with `python/` on `PYTHONPATH`.
 
 ## Local handoffs on the Blackboard
 

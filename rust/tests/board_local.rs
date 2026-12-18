@@ -64,7 +64,7 @@ fn two_days_of_a_shop() {
     board.keep_run().unwrap();
     let mut files: Vec<String> = std::fs::read_dir(repo.join(".risen-learning")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
     files.sort();
-    assert_eq!(files, [".gitignore", "last-run.json", "map.aimer", "map.json", "outbox.json", "salt", "trials.json", "verdicts.json"], "the last run and the outbox stay out of git");
+    assert_eq!(files, [".gitignore", "last-run.json", "map.aimer", "map.json", "outbox.json", "salt", "save.lock", "trials.json", "verdicts.json"], "the last run and the outbox stay out of git");
     let files = ["map.aimer", "map.json", "salt"];
     let text: String = files.iter().map(|f| String::from_utf8_lossy(&std::fs::read(repo.join(".risen-learning").join(f)).unwrap()).into_owned()).collect();
     for word in ["total", "pen", "notebook", "alice", "load_order"] {
@@ -102,6 +102,111 @@ fn two_days_of_a_shop() {
     let said = Board::open("shop-team", &repo, None, None, None).err().map(|e| e.to_string());
     assert_eq!(said.as_deref(), Some("FILE_REFUSED"), "one byte");
     std::fs::write(&lines_file, kept).unwrap();
+
+    // a merge lost a file of the saved Map: refused, and nothing is written (0.1.1 wrote a smaller Map, or drew a salt)
+    let folder = repo.join(".risen-learning");
+    let contents = || {
+        let read = |e: std::io::Result<std::fs::DirEntry>| e.map(|e| (e.file_name(), std::fs::read(e.path()).unwrap())).unwrap();
+        std::fs::read_dir(&folder).unwrap().map(read).collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let saved = contents();
+    for (missing, code) in [
+        (&["map.json"][..], "MAP_MALFORMED"),
+        (&["salt"][..], "SALT_MALFORMED"),
+        (&["salt", "map.json"][..], "SALT_MALFORMED"),
+        (&["salt", "map.aimer"][..], "SALT_MALFORMED"),
+    ] {
+        for name in missing {
+            std::fs::remove_file(folder.join(name)).unwrap();
+        }
+        let before = contents();
+        let said = Board::open("shop-team", &repo, None, None, None).err().expect("refused").to_string();
+        assert!(said.ends_with(code) && said.contains("from git") && missing.iter().all(|f| *f == "map.aimer" || said.contains(f)), "{said}");
+        assert_eq!(contents(), before, "nothing written, no salt drawn: without {missing:?}");
+        for name in missing {
+            std::fs::write(folder.join(name), &saved[std::ffi::OsStr::new(name)]).unwrap();
+        }
+    }
+    // lines kept under another name, by an earlier version or a merge tool: a Map was saved here all the same
+    let [json, lines] = ["map.json", "map.aimer"].map(|f| folder.join(f));
+    std::fs::rename(&lines, folder.join("map.older")).unwrap();
+    std::fs::remove_file(&json).unwrap();
+    let before = contents();
+    let said = Board::open("shop-team", &repo, None, None, None).err().expect("refused").to_string();
+    assert!(said.ends_with("MAP_MALFORMED") && contents() == before, "{said}");
+    std::fs::rename(folder.join("map.older"), &lines).unwrap();
+    std::fs::write(&json, &saved[std::ffi::OsStr::new("map.json")]).unwrap();
+
+    // two agents open the same Map: the second to save is refused, and writes nothing (0.1.1 lost the first one's)
+    let shared = repo.join("two-agents");
+    let [a, b] = [(); 2].map(|()| Board::open("shop-team", &shared, None, None, None).unwrap());
+    a.run(|| a.trial("one", || p_total.impact(load_order(3))));
+    b.run(|| b.trial("two", || p_load.impact(3)));
+    a.save_map().unwrap();
+    a.save_map().expect("its own save is what it knows");
+    let first = std::fs::read(shared.join(".risen-learning/map.json")).unwrap();
+    let moved = b.save_map().expect_err("another agent saved meanwhile").to_string();
+    assert!(moved.contains("nothing was saved") && moved.ends_with("ACTS_MOVED"), "{moved}");
+    assert_eq!(std::fs::read(shared.join(".risen-learning/map.json")).unwrap(), first);
+
+    // a save in progress, whatever the age of its file: refused; a salt replaced since, or another Map's: refused
+    let aside = shared.join(".risen-learning");
+    let held = risen_learning_core::lock::take(&aside.join("save.lock"), std::time::Duration::ZERO).unwrap().expect("free");
+    std::fs::File::options().write(true).open(aside.join("save.lock")).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+    let busy = a.save_map().expect_err("another save in progress").to_string();
+    assert!(busy.contains("another save is in progress") && busy.ends_with("ACTS_MOVED"), "{busy}");
+    drop(held);
+    a.save_map().expect("the lock released");
+    // opened between the two files of a save: waited for while it holds the lock, refused when none does
+    let finished = std::fs::read(aside.join("map.aimer")).unwrap();
+    std::fs::write(aside.join("map.aimer"), &saved[std::ffi::OsStr::new("map.aimer")]).unwrap();
+    let stopped = Board::open("shop-team", &shared, None, None, None).err().expect("a save that stopped there").to_string();
+    assert!(stopped.ends_with("MAP_LINES_EDITED"), "{stopped}");
+    let slow = risen_learning_core::lock::take(&aside.join("save.lock"), std::time::Duration::ZERO).unwrap().expect("free");
+    let late = Board::open("shop-team", &shared, None, None, None).err().expect("a save slower than the wait").to_string();
+    assert!(late.contains("another save is in progress") && late.ends_with("ACTS_MOVED"), "{late}");
+    drop(slow);
+    let held = risen_learning_core::lock::take(&aside.join("save.lock"), std::time::Duration::ZERO).unwrap().expect("free");
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            std::fs::write(aside.join("map.aimer"), &finished).unwrap();
+            drop(held);
+        });
+        Board::open("shop-team", &shared, None, None, None).expect("the save over");
+    });
+    // another program reads a local file for a while: waited for, the run is kept
+    #[cfg(windows)]
+    a.run(|| a.trial("again", || p_load.impact(3)));
+    #[cfg(windows)]
+    a.keep_run().unwrap();
+    #[cfg(windows)]
+    for name in ["last-run.json", "trials.json", "outbox.json", "verdicts.json"] {
+        let file = aside.join(name);
+        let reader = std::os::windows::fs::OpenOptionsExt::share_mode(std::fs::File::options().read(true), 1).open(&file).unwrap();
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                drop(reader);
+            });
+            let late = Board::open("shop-team", &shared, None, None, None).unwrap();
+            late.run(|| late.trial("late", || p_load.impact(3)));
+            late.keep_run().expect(name);
+        });
+    }
+    let own = std::fs::read(aside.join("salt")).unwrap();
+    std::fs::write(aside.join("salt"), "ab".repeat(32)).unwrap();
+    let swapped = a.save_map().expect_err("the salt replaced").to_string();
+    assert!(swapped.contains("salt changed") && swapped.ends_with("ACTS_MOVED"), "{swapped}");
+    let foreign = Board::open("shop-team", &shared, None, None, None).err().expect("another Map's salt").to_string();
+    assert!(foreign.contains("same commit") && foreign.ends_with("SALT_MALFORMED"), "{foreign}");
+    std::fs::write(aside.join("salt"), own).unwrap();
+    let left = std::fs::read_dir(&aside).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".tmp"));
+    assert_eq!(left.count(), 0, "nothing half written is left");
+
+    std::fs::remove_file(folder.join("map.aimer")).unwrap();
+    Board::open("shop-team", &repo, None, None, None).unwrap().save_map().unwrap();
+    assert_eq!(contents()[std::ffi::OsStr::new("map.aimer")], saved[std::ffi::OsStr::new("map.aimer")], "written again, the same");
 
     // day 2: an agent changes the export, and runs it itself
     *discount.borrow_mut() = true;

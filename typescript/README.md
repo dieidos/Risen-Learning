@@ -7,11 +7,11 @@ One agent records what happened. Another can check the result or pick up an open
 ## Install
 
 Use `risen-learning` for Node.js and `risen-learning/dist/browser/browser.js` for the asynchronous browser client.
-The package also exposes `risen-learning/package.json`. Replace imports into `dist/src` with public exports before upgrading.
+The package also exposes `risen-learning/package.json`. Import only from these entry points.
 
 Use Node.js 20+ in a fresh project. Keep the optional `@napi-rs/keyring` dependency enabled for Iris and HAR.
 
-Prebuilt packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc).
+Prebuilt packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc 2.34 or later).
 
 Shop and Accounts need Git. For the full run, follow the first sign-in prompt with Google or Microsoft. Iris and HAR need an unlocked system credential store. On Linux, use a desktop session with Secret Service.
 

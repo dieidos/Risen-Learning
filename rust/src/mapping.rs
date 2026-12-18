@@ -218,6 +218,8 @@ pub struct Simulation {
     pub unread: Vec<String>,
     /// Trials ran under the probes: without, two results compared and a changed one are not checked.
     pub trials: bool,
+    /// A silo is what no door reaches: without a door, nothing was checked.
+    doors: bool,
     /// What the agent corrected since the last simulation, in plain words.
     pub corrected: Vec<String>,
     accepted: Vec<String>,
@@ -256,6 +258,7 @@ impl Simulation {
             new: drawn.choices.iter().filter(|c| c.replay.is_none()).cloned().collect(),
             unread,
             trials,
+            doors: Facts::from_json(&drawn.facts).is_ok_and(|f| f.code.is_some_and(|c| !c.doors.is_empty())),
             corrected,
             accepted,
             proven: Vec::new(),
@@ -340,6 +343,9 @@ impl Simulation {
                 format!("  {word}: {}, to correct", found.len())
             } else if *word != "silo" && !self.trials {
                 format!("  {word}: not checked. It takes trials run under the probes; the code alone does not say it.")
+            } else if *word == "silo" && !self.doors {
+                // without a door, nothing was checked: never « none »
+                "  silo: not checked. It takes a door, named in .risen-learning/doors or accepted with map --accept.".to_string()
             } else {
                 format!("  {word}: none{}", if self.trials { "" } else { ", in what the code says of itself" })
             });
@@ -364,10 +370,14 @@ impl Simulation {
 /// duplicate or a contradiction is said gone only when trials ran (without them, it was not checked, and stays kept).
 /// The findings are kept in `.risen-learning/findings.json`, on this machine: ids, natures and tokens, never a name.
 fn corrected(board: &Board, found: &[&Choice], trials: bool, accepted: &mut Vec<String>) -> Vec<String> {
+    crate::ideas::alone(board.dir(), || correct(board, found, trials, accepted))
+}
+
+fn correct(board: &Board, found: &[&Choice], trials: bool, accepted: &mut Vec<String>) -> Vec<String> {
     let dir = board.dir();
     let path = dir.join(FINDINGS);
     let before: Vec<serde_json::Value> =
-        std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        crate::ideas::read_file(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let now: BTreeSet<&str> = found.iter().map(|c| c.id.as_str()).collect();
     // an Idea taken out of the code, or not run this time, has no name here
     let named = |token: &str| {
@@ -391,7 +401,7 @@ fn corrected(board: &Board, found: &[&Choice], trials: bool, accepted: &mut Vec<
     }
     if dir.is_dir() && ignore_local(dir).is_ok() {
         kept.extend(found.iter().map(|c| serde_json::json!({"id": c.id, "nature": c.nature, "replay": c.replay, "subject": c.subject})));
-        let _ = std::fs::write(&path, serde_json::to_string_pretty(&kept).unwrap_or_default() + "\n");
+        let _ = crate::ideas::put(&path, serde_json::to_string_pretty(&kept).unwrap_or_default() + "\n");
     }
     gone
 }
@@ -511,7 +521,10 @@ fn trial_games(board: &Board, labels: Option<&BTreeSet<String>>) -> (Option<Game
 
 fn games_said(board: &Board, got: &serde_json::Value, games: &Games) -> Vec<String> {
     let names: Vec<_> = games.by_number.iter().map(|t| board.name(t)).collect();
-    presentation::games_said(got, &games.by_ref, &names)
+    let data = serde_json::json!([got, games.by_ref, names, games.request]);
+    presentation::reply("game", &data.to_string())
+        .and_then(|result| serde_json::from_str(&result).ok())
+        .unwrap_or_default()
 }
 
 /// What came back from the engine in time.
@@ -718,8 +731,12 @@ mod engine_asked {
             }
             asked.lock().unwrap().push(req.clone());
             let other = refs.iter().find(|r| **r != req["present"].as_str().unwrap()).copied().unwrap_or(refs[0]);
-            Ok(json!({"anticipation": {"word": "analogue", "game": other, "at": 0, "won": true},
-                      "simulation": {"episodes": 1, "lesson": 1, "proposals": [{"moves": [0], "seen": false, "won": true}]}}))
+            let trial = games.iter().find(|g| g["ref"] == other).unwrap();
+            let win = trial["steps"].as_array().unwrap().iter().position(|s| s["won"] == true);
+            let mut answer = json!({"word":"analogue","game":other,"at":0,"won":win.is_some()});
+            if let Some(i) = win { answer["in"] = json!(i + 1); }
+            Ok(json!({"anticipation": answer,
+                      "simulation": {"episodes": 1, "lesson": 1, "proposals": [{"moves": [0], "seen": false, "won": false}]}}))
         })
     }
 

@@ -83,7 +83,13 @@ pub struct Facts {
     pub marks: BTreeSet<(String, String, String)>,
     /// What the code itself says, when its index was read (`code.rs`).
     pub code: Option<CodeFacts>,
+    /// What tells the salt this Map was saved with: a token, as an Idea's. A Map and the salt of another one match
+    /// nothing. Absent before 0.1.2, and never a line.
+    pub salt_mark: Option<String>,
 }
+
+/// The name whose token a saved Map keeps as [`Facts::salt_mark`].
+pub const SALT_MARK: &str = "risen-learning: the salt of this Map";
 
 /// A Choice opened by the Map: something new since the committed Map, for a person to decide in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,6 +216,9 @@ impl Facts {
                 v["cycles"] = json!(ordered.cycles);
             }
         }
+        if let Some(salt) = &self.salt_mark {
+            v["salt_mark"] = json!(salt);
+        }
         if !self.prunings.is_empty() {
             v["prunings"] = json!(self.prunings);
         }
@@ -267,6 +276,7 @@ impl Facts {
             f.marks = serde_json::from_value(marks.clone()).map_err(|_| Refused::MapMalformed)?;
         }
         f.code = v.get("code").map(CodeFacts::from_value).transpose()?;
+        f.salt_mark = v.get("salt_mark").map(text_of).transpose()?;
         Ok(f)
     }
 
@@ -299,6 +309,7 @@ impl Facts {
             (Some(known), Some(code)) => Some(known.merged(code)),
             (known, code) => known.or_else(|| code.clone()),
         };
+        f.salt_mark = f.salt_mark.or_else(|| newer.salt_mark.clone());
         f
     }
 

@@ -1,5 +1,6 @@
 # Manual release only. Validation builds and tests packages without publishing.
 # GitHub OIDC authenticates all three registries after approval in the release environment.
+# Before approving: try the archives of this run, then set the number the trial prints as TRIED on the release environment.
 # After a partial upload, re-run failed jobs on the original run to reuse its exact artifacts.
 # A registry conflict stops publication. Never replace an existing version with different bytes.
 name: release
@@ -25,8 +26,25 @@ jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
+  # the three crates as cargo publishes them, kept so that they can be tried before any approval
+  rust-crates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc  # Rust
+        with:
+          toolchain: "1.100.1"
+      - run: cargo package --locked --no-verify -p dieidos -p risen-learning-core -p risen-learning
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: rust-crates
+          path: target/package/*.crate
+          if-no-files-found: error
+
   crates:
-    needs: [test, wheels]
+    needs: [test, wheels, rust-crates]
     if: github.repository == 'dieidos/Risen-Learning' && github.ref == 'refs/heads/main' && inputs.packages == 'all'
     runs-on: ubuntu-latest
     environment: release
@@ -37,9 +55,21 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          path: tried
+          merge-multiple: true
+      - name: Only the archives that were tried
+        env:
+          TRIED: ${{ vars.TRIED }}
+        run: python3 .github/release_guard.py tried
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc  # Rust
         with:
           toolchain: "1.100.1"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: rust-crates
+          path: prepared
       - name: Check dieidos on crates.io
         id: language
         run: python3 .github/release_guard.py dieidos
@@ -127,6 +157,11 @@ jobs:
           cp accounts-python/.risen-learning/map.json accounts-before.json
           python -I -m risen_learning hello accounts --handoff agent-b
           cmp accounts-before.json accounts-python/.risen-learning/map.json
+      - name: the Map's files on this system (agents at once, a save that hangs or dies, a git merge), with the wheel's own core
+        shell: bash
+        run: |
+          (cd "$RUNNER_TEMP" && python -I -c "import shutil, sys, risen_learning._core as c; shutil.copy2(c.__file__, sys.argv[1])" "$GITHUB_WORKSPACE/python/risen_learning/")
+          cd python && python -m pytest -q -p no:cacheprovider test_refusals.py test_map_merge.py
       - if: runner.os == 'Linux' && runner.arch == 'X64'
         run: python -m maturin sdist --out ../dist
         working-directory: python
@@ -197,6 +232,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          path: tried
+          merge-multiple: true
+      - name: Only the archives that were tried
+        env:
+          TRIED: ${{ vars.TRIED }}
+        run: python3 .github/release_guard.py tried
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
@@ -240,6 +283,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          path: tried
+          merge-multiple: true
+      - name: Only the archives that were tried
+        env:
+          TRIED: ${{ vars.TRIED }}
+        run: python3 .github/release_guard.py tried
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "24.24.0"  # includes npm 11.21.3
@@ -256,3 +307,30 @@ jobs:
           test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
           test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
           npm publish ./risen-learning-*.tgz --ignore-scripts --access public --registry=https://registry.npmjs.org
+
+  # what people now install is what was tried, read back from the three registries
+  online:
+    needs: [crates, pypi, npm]
+    if: >-
+      ${{ !cancelled() && github.repository == 'dieidos/Risen-Learning' && github.ref == 'refs/heads/main' && needs.pypi.result == 'success' &&
+          (inputs.packages == 'python' || (inputs.packages == 'all' && needs.npm.result == 'success')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: rust-crates
+          path: prepared
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          path: dist
+          pattern: sdk-*
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: node-sdk
+      - run: python3 .github/release_guard.py online
+        env:
+          PACKAGES: ${{ inputs.packages }}

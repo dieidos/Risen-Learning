@@ -116,7 +116,7 @@ print(map.simulate())
 
     @base.step("map.simulate(): the three rules in order, then the new calls; exit code 0 to 3")
     def _():
-        assert "duplicate: none" in said and "contradiction: none" in said and "silo: none" in said
+        assert "duplicate: none" in said and "contradiction: none" in said and "silo: not checked" in said
         shows(*block(said, "Simulation of", "Anticipated"))
 
 

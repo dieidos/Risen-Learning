@@ -1,8 +1,8 @@
 # Risen Learning for data scientists
 
-**Your model changed. Can you share verifiable results without sharing your log?**
+**Decide whether the model answers or a person decides.**
 
-Record one outcome per prediction. If a label changes, add a correction. Send the reviewer a signed receipt.
+Short of evidence, the school can abstain. A person answers; the school uses it next time. Send the reviewer a signed receipt.
 
 | Iris handoff | What stays in the log | What B counts |
 |---|---|---|
@@ -344,15 +344,17 @@ Request the signed receipt with `decide()`. Verify it with `decide(receipt=…)`
 
 ```python
 receipt = results.decide()["receipt"]
-# verified: True
-results.decide(receipt=receipt)
-# verified: False
-results.decide(
+# the original is verified
+assert results.decide(
+    receipt=receipt
+)["verified"] is True
+# a changed copy is not
+assert results.decide(
     receipt={
         **receipt,
         "tolerance": 0.5,
     }
-)
+)["verified"] is False
 ```
 
 > `✔ decide() then decide(receipt=…): the results sealed; their receipt holds, an altered copy does not`
@@ -430,15 +432,17 @@ second.decide(erratum=(rank, outcome))
 **Check the signature.** Call `decide(receipt=…)` on the original and a changed copy. Only the original should pass.
 
 ```python
-# verified: True
-results.decide(receipt=receipt)
-# verified: False
-results.decide(
+# the original is verified
+assert results.decide(
+    receipt=receipt
+)["verified"] is True
+# a changed copy is not
+assert results.decide(
     receipt={
         **receipt,
         "tolerance": 0.5,
     }
-)
+)["verified"] is False
 ```
 
 > `✔ decide(receipt=…): the kept receipt holds; an altered copy does not`
@@ -636,8 +640,10 @@ Choose the command for your language. For the Python examples, install `risen-le
 pip install risen-learning
 # Node 20+: the library
 npm i risen-learning
-# Rust: the library
-cargo add risen-learning
+# Rust 1.89+: the library. Personal logs need
+# the system's secure store.
+cargo add risen-learning \
+  --features secure-store
 ```
 
 If no prebuilt package is available, pip may try to compile the SDK with Rust.
@@ -796,7 +802,7 @@ trail.deliberate(
 # Decide: the signed receipt
 r = trail.decide()["receipt"]
 # Verify the receipt.
-trail.decide(receipt=r)
+trail.decide(receipt=r)["verified"]
 # Correct the result. The original
 # stays in the log but stops counting.
 trail.decide(erratum=(rank, outcome))
@@ -866,7 +872,9 @@ try {
     throw new Error(
       "No receipt returned"
     );
-  results.decide({ receipt });
+  const check =
+    results.decide({ receipt });
+  console.log(check.verified); // true
 } finally {
   rl.close();
 }
@@ -915,7 +923,9 @@ trail.deliberate(&f, Some(100))?;
 // Decide: the signed receipt
 let r = trail.decide()?;
 // Verify the receipt.
-trail.decide_receipt(&r["receipt"])?;
+let check = trail
+    .decide_receipt(&r["receipt"])?;
+assert_eq!(check["verified"], true);
 //   an act rectified by a sealed act
 trail.decide_erratum(rank, outcome)?;
 trail.forget()?;

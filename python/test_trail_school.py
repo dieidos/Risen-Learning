@@ -8,7 +8,7 @@ import struct
 
 import pytest
 
-from risen_learning import Client, RisenLearningError, _held_wire, held_lanes
+from risen_learning import RisenLearningError, _held_wire, held_lanes
 from risen_learning import Ask, Moment, School
 from risen_learning.trail import Advice
 from test_held_lanes import bytes_free, fake_keyring
@@ -60,7 +60,7 @@ def door(tmp_path, monkeypatch):
             n = held_lanes.school_counter(chunks[0][1]) + 1
             return {**EMPTY, "sealed": True, "held": True}, back((b"SST4", sealed(n)), (b"SLE4", lesson(n)))
         if req["type"] == "deliberate":
-            return {"advice": [9, "silence"], "audit_failed": False, "deadline": False}, None
+            return {"advice": [9, "silence"][:len(req["fingerprint"])], "audit_failed": False, "deadline": False}, None
         return EMPTY, None
 
     client = no_real_keychain.signed_client(token="t", session="notes")
@@ -327,6 +327,13 @@ def test_a_school_is_never_consolidated(door):
     with pytest.raises(RisenLearningError) as e:
         client.consolidate([("my-school", "")])
     assert e.value.code == "INVALID_REQUEST" and len(asked) == 1
+
+
+@pytest.mark.parametrize("bad", [[], [3], [2, 2]])
+def test_one_allowed_answer_per_moment(bad):
+    from risen_learning.trail import _advice
+    with pytest.raises(RisenLearningError, match="one allowed Action"):
+        _advice({"advice": bad}, [[2, 5]])
 
 
 @pytest.mark.parametrize("advice", [[0], [13], [5, 99], ["maybe"], [True]])

@@ -6,7 +6,7 @@ build-backend = "maturin"
 
 [project]
 name = "risen-learning"
-version = "0.1.1"
+version = "0.1.2"
 description = "A shared Blackboard for AI agents: map what your tests call, catch skipped checks, and share signed evaluation results."
 readme = "README.md"
 license = "Apache-2.0"

@@ -262,7 +262,7 @@ async function main() {
     check('a Moment decided: true is sent with the origin "⟂decided"',
       JSON.stringify(dSent[1].receipt) === JSON.stringify([[0, [0.5], 2, [2], -1, "⟂decided", [0.25]]]));
   }
-  for (const bad of [[0], [13], [5, 99], ["maybe"]]) {
+  for (const bad of [[0], [13], [5, 99], ["maybe"], [], [3], [2, 2]]) {
     const u = new Client("t", "http://127.0.0.1:1", { session: "notes", post: null, heldLanes: standInHeld() });
     (u as any).request = viaWire(async (req: any) => req.type === "deliberate" ? { advice: bad, audit_failed: false, deadline: false }
       : { codes: { trail: "silence" }, acts: 0, fingerprint: "p", school: block(0) });

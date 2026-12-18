@@ -235,13 +235,17 @@ def _asked(a, i: int) -> list:
     return [int(a.seat), _traits(a.traits), _gestures(a.allowed)]
 
 
-def _advice(a: dict) -> Advice:
+def _advice(a: dict, allowed: list) -> Advice:
     """The advice an answer carries, or the engine's refusal."""
     if "advice" not in a:
         raise RisenLearningError("ENGINE", str(a.get("error") or a.get("refused") or "no advice"))
     advice = a["advice"]
     if not isinstance(advice, list) or not all(c is None or c == "silence" or _is_action(c) for c in advice):
         raise RisenLearningError("ENGINE", f"advice out of the Actions: each case is a silence or numbered 1 to {SCHOOL_ACTIONS}")
+    if len(advice) != len(allowed) or any(
+        c not in (None, "silence") and c not in choices for c, choices in zip(advice, allowed)
+    ):
+        raise RisenLearningError("ENGINE", "expected one allowed Action or silence per moment")
     return Advice([None if c == "silence" else c for c in advice], bool(a.get("audit_failed")), bool(a.get("deadline")))
 
 
@@ -316,7 +320,8 @@ class Trail:
             return self._ask("deliberate", fingerprint=fingerprint, **extra)["state"]
         if not isinstance(acts, (list, tuple)) or not 1 <= len(acts) <= SCHOOL_MAX_ADVICE:
             raise _wrong("acts", f"a fingerprint to compare, or 1 to {SCHOOL_MAX_ADVICE} Ask to advise")
-        return _advice(self._ask("deliberate", fingerprint=[_asked(a, i) for i, a in enumerate(acts)]))
+        asked = [_asked(a, i) for i, a in enumerate(acts)]
+        return _advice(self._ask("deliberate", fingerprint=asked), [row[2] for row in asked])
 
     # ── Decide ───────────────────────────────────────────────────────────────────────────
     def decide(self, receipt: dict | None = None, erratum: tuple[int, int] | None = None, moment: "Ask | None" = None):
@@ -335,7 +340,7 @@ class Trail:
                 raise _wrong("governed", "True or False")
             day = _day(moment.lived, room=1) + [[int(moment.seat), _traits(moment.traits), _gestures(moment.allowed),
                                                  "⟂governed" if moment.governed else "⟂decided"]]
-            return _advice(self._ask("decide", receipt=day))
+            return _advice(self._ask("decide", receipt=day), [day[-1][2]])
         if receipt is not None and not isinstance(receipt, dict):
             raise _wrong("receipt", "a receipt to verify (a dict); a school is written: write(outcome=School(…))")
         if receipt is not None:

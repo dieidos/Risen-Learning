@@ -31,6 +31,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import random
 import re
 import secrets
 import threading
@@ -173,7 +174,7 @@ def load(k: str, name: str) -> tuple[dict | None, bytes | None]:
     `HELD_NOT_AIMER`; a school in the retired format (`DSB2`, `SBLK`), `SCHOOL_FORMAT_RETIRED`."""
     f = root() / f"{name}.lane"
     try:
-        raw = f.read_bytes()
+        raw = _patiently(f.read_bytes)
     except FileNotFoundError:
         return None, None
     try:
@@ -234,7 +235,7 @@ def save(k: str, name: str, record: dict, expected: bytes | None) -> None:
     f = d / f"{name}.lane"
     sealed = _core().seal_at_rest(k, secrets.token_bytes(12), name, _container(record))
     with _locked(name):
-        current = f.read_bytes() if f.exists() else None
+        current = _patiently(f.read_bytes) if f.exists() else None
         if current != expected:
             raise RisenLearningError("ACTS_MOVED", "this path changed since it was read: read it again")
         tmp = d / f"{name}.{secrets.token_hex(4)}.tmp"
@@ -249,19 +250,24 @@ def save(k: str, name: str, record: dict, expected: bytes | None) -> None:
 
 #: Windows refuses a rename as access denied while another process (an indexer, an antivirus) still holds the target
 #: open, for a few milliseconds: tried again within this bound, then refused as it came.
-_REPLACE_TRIES, _REPLACE_PAUSE = 10, 0.02
+_REPLACE_WAIT, _REPLACE_PAUSE = 5.0, 0.04  # seconds: many agents may want the same file at once
 _WINDOWS = os.name == "nt"
 
 
 def _replace(tmp: Path, f: Path) -> None:
-    for attempt in range(_REPLACE_TRIES):
+    _patiently(lambda: os.replace(tmp, f))
+
+
+def _patiently(action):
+    """A file another process is replacing refuses to be read too."""
+    until = time.monotonic() + _REPLACE_WAIT
+    while True:
         try:
-            os.replace(tmp, f)
-            return
+            return action()
         except PermissionError:
-            if not _WINDOWS or attempt == _REPLACE_TRIES - 1:
+            if not _WINDOWS or time.monotonic() >= until:
                 raise
-            time.sleep(_REPLACE_PAUSE)
+            time.sleep(random.uniform(0.002, _REPLACE_PAUSE))  # never all at the same instant again
 
 
 def consolidate(client, paths) -> dict:

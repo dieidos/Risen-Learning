@@ -99,8 +99,10 @@ function engine(late = 0, refuse = false): Engine {
       if (!ok) throw new Error("game: off the closed list");
       games.push(req);
       const other = refs.find((r: string) => r !== req.present) ?? req.present;
-      return { anticipation: { word: "analogue", game: other, at: 0, won: true },
-        simulation: { episodes: 1, lesson: 1, proposals: [{ moves: [0], seen: false, won: true }] } };
+      const stepsOfTrial = req.games.find((g: any) => g.ref === other).steps;
+      const win = stepsOfTrial.findIndex((s: any) => s.won);
+      return { anticipation: { word: "analogue", game: other, at: 0, won: win >= 0, ...(win >= 0 ? { in: win + 1 } : {}) },
+        simulation: { episodes: 1, lesson: 1, proposals: [{ moves: [0], seen: false, won: false }] } };
     },
   };
 }
@@ -109,7 +111,7 @@ function engine(late = 0, refuse = false): Engine {
 function kept(e: Engine | null): { made: number } {
   const counted = { made: 0 };
   keptDoorFrom.keychain = (() => ({ get: () => "{}", set() {}, delete() {} })) as any;
-  keptDoorFrom.client = (async () => { counted.made++; return e; }) as any;
+  keptDoorFrom.client = (async () => { counted.made++; return e && { request: e.request }; }) as any; // as the real one: no context of its own
   forgetEngine();
   return counted;
 }

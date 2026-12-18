@@ -45,7 +45,12 @@ def pytest_configure(config) -> None:
     if root != config.rootpath.resolve():
         config.stash[_WHERE] = f"The Map is kept at the git root, {root / '.risen-learning'}, not in pytest's root."
     team = config.getini("risen_learning_team") or root.name
-    board = Board(team, root=root)
+    try:
+        board = Board(team, root=root)
+    except (ValueError, OSError) as refused:  # the code and the words of `risen-learning map`, not pytest's internal error
+        from .project import unavailable
+
+        pytest.exit(unavailable(refused), returncode=3)
     board.__enter__()
     config.stash[_KEY] = board
 

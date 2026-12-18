@@ -4,9 +4,10 @@
 //! speaks of, and hands both to the core. Nothing of it leaves this machine: the Map keeps tokens. A repository without
 //! an index, or whose index is older than its code, is said so on the Map. Beside the index, `index.scip.sum` holds the
 //! SHA-256 of each file it read: when it is there, the index is judged by what the files hold, not by
-//! their dates, so an index committed with the code holds after a clone.
+//! their dates, so an index committed with the code holds after a clone. Beside its digests, a file the index read that
+//! is gone, or a file of its languages come since, makes it old too: the module an agent adds is never left out of the Map.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use risen_learning_core::code::{files, Source};
@@ -15,6 +16,54 @@ use risen_learning_core::{Ledger, Refused};
 const INDEX: &str = "index.scip";
 /// The SHA-256 of each file the index read, one `digest  path` a line: freshness by content.
 const SUM: &str = "index.scip.sum";
+
+/// Folders the code of a repository is not written in: tools, builds, environments (the same in the three languages).
+const SKIP: [&str; 6] = ["node_modules", "target", "__pycache__", "site-packages", "dist", "build"];
+/// The digest written for a file the indexer was shown and did not read: it was there, so it is not new.
+const SEEN: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A path the index gives that lies in the repository, where its code is written: relative, in no SKIP folder.
+fn ours(file: &str) -> bool {
+    let parts: Vec<&str> = file.split('/').collect();
+    let (name, folders) = parts.split_last().expect("split gives one part at least");
+    !name.is_empty() && !file.contains(':') && folders.iter().all(|p| !p.is_empty() && *p != ".." && !p.starts_with('.') && !SKIP.contains(p))
+}
+
+/// A file name's last suffix, its dot included; none for a name that only starts with dots (as Python and Node say it).
+fn suffix(name: &str) -> &str {
+    let bare = name.trim_start_matches('.');
+    bare.rfind('.').map_or("", |at| &bare[at..])
+}
+
+/// The files of the repository in the languages the index read (by their last suffix), relative, sorted. Neither hidden
+/// files and folders nor SKIP folders, an environment (`pyvenv.cfg`) or a deeper root (its own index); links are not
+/// followed.
+fn candidates(root: &Path, files: &[String]) -> Vec<String> {
+    fn walk(dir: &Path, rel: &str, suffixes: &BTreeSet<&str>, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else { continue };
+            if name.starts_with('.') {
+                continue;
+            }
+            let (path, at) = (entry.path(), if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") });
+            if kind.is_dir() {
+                if !SKIP.contains(&name.as_str()) && !path.join("pyvenv.cfg").exists() && !path.join(INDEX).exists() {
+                    walk(&path, &at, suffixes, out);
+                }
+            } else if kind.is_file() && suffixes.contains(suffix(&name)) {
+                out.push(at);
+            }
+        }
+    }
+    let suffixes: BTreeSet<&str> =
+        files.iter().filter(|f| ours(f)).map(|f| suffix(f.rsplit('/').next().unwrap_or(""))).filter(|s| !s.is_empty()).collect();
+    let mut out = Vec::new();
+    walk(root, "", &suffixes, &mut out);
+    out.sort();
+    out
+}
 
 /// The digests beside the index, by file; None when there are none (then the dates judge).
 fn read_sum(root: &Path) -> Option<BTreeMap<String, String>> {
@@ -153,7 +202,14 @@ fn one(ledger: &mut Ledger, root: &Path, prefix: String) -> Result<Result<BTreeM
     };
     let mut source = Source { prefix, ..Source::default() };
     let sums = read_sum(root);
-    for file in files {
+    let old = || Err(format!("{INDEX} is older than the code; write it again"));
+    for file in files.clone() {
+        if !root.join(&file).exists() {
+            if sums.as_ref().is_some_and(|sums| sums.get(&file).is_some_and(|d| d != SEEN)) {
+                return old(); // a file the index read is gone
+            }
+            continue;
+        }
         let Some(path) = root.join(&file).canonicalize().ok().filter(|p| p.starts_with(root) && p.is_file()) else { continue };
         let bytes = std::fs::read(&path).ok();
         let stale = match (&sums, &bytes) {
@@ -162,10 +218,17 @@ fn one(ledger: &mut Ledger, root: &Path, prefix: String) -> Result<Result<BTreeM
             (Some(_), None) => true,
         };
         if stale {
-            return Err(format!("{INDEX} is older than the code; write it again"));
+            return old();
         }
         if let Some(bytes) = bytes {
             source.texts.insert(file, String::from_utf8_lossy(&bytes).into_owned());
+        }
+    }
+    if let Some(sums) = &sums {
+        // a file of its languages that neither the index nor its digests know: come since
+        let known: BTreeSet<&str> = files.iter().map(String::as_str).chain(sums.keys().map(String::as_str)).collect();
+        if candidates(root, &files).iter().any(|f| !known.contains(f.as_str())) {
+            return old();
         }
     }
     Ok(ledger.read_code(&data, &source))

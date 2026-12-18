@@ -127,6 +127,31 @@ pub fn judge(text: String) -> String {
     serde_json::to_string(&verdicts).expect("verdicts serialise")
 }
 
+/// Held while the Map is written; the system releases it with the process.
+#[napi]
+pub struct SaveLock(Option<rl_core::lock::SaveLock>);
+
+#[napi]
+impl SaveLock {
+    /// False on a disk without locks: nothing keeps another save away.
+    #[napi(getter)]
+    pub fn held(&self) -> bool {
+        self.0.as_ref().is_some_and(rl_core::lock::SaveLock::held)
+    }
+
+    #[napi]
+    pub fn release(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// The lock at `path`, or null when another process still holds it after `waitMs`; the system releases it with the process.
+#[napi(js_name = "takeLock")]
+pub fn take_lock(path: String, wait_ms: u32) -> Result<Option<SaveLock>, JsError> {
+    let taken = rl_core::lock::take(path.as_ref(), std::time::Duration::from_millis(wait_ms.into()));
+    Ok(taken.map_err(|e| JsError::from_reason(e.to_string()))?.map(|lock| SaveLock(Some(lock))))
+}
+
 /// The committed Map's facts joined with a run's: what the next committed Map holds.
 #[napi]
 pub fn merged(known_json: String, newer_json: String) -> Result<String, JsError> {

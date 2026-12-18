@@ -27,7 +27,7 @@ import { checkedDoor, ENDPOINT_ENV, fixedClientId, LoginError } from "./oauth.js
 import { erase, held, systemSignInKeychain, type SignInKeychain } from "./kept_sign_in.js";
 import { LocalPost } from "./post.js";
 
-const VERSION = "0.1.1";
+const VERSION = "0.1.2";
 const INSTALL = "https://dieidos.io/install";
 
 const WORDS = {

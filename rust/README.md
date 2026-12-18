@@ -6,7 +6,7 @@ One agent records what happened. Another can check the result or pick up an open
 
 ## Install
 
-Use stable Rust. To add the library to your project, run `cargo add risen-learning`. To run the examples, open the unpacked crate or the [rust directory](https://github.com/dieidos/Risen-Learning/tree/main/rust) of a full checkout. Keep the full `examples/` directory. The first run compiles the examples and can take several minutes.
+Use Rust 1.89 or later. To add the library to your project, run `cargo add risen-learning`. To run the examples, open the unpacked crate or the [rust directory](https://github.com/dieidos/Risen-Learning/tree/main/rust) of a full checkout. Keep the full `examples/` directory. The first run compiles the examples and can take several minutes.
 
 Shop and Accounts need Git. For the full run, follow the first sign-in prompt with Google or Microsoft. Iris and HAR need an unlocked system credential store. On Linux, use a desktop session with Secret Service.
 

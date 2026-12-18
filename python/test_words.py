@@ -78,7 +78,8 @@ def test_r68_three_words_are_enough(tmp_path):
     assert out.returncode == 0, out.stderr
     said = out.stdout
     assert f"Simulation of {tmp_path.name}" in said, "the team is the name of the repository's folder"
-    assert "duplicate: none" in said and "contradiction: none" in said and "silo: none" in said
+    assert "duplicate: none" in said and "contradiction: none" in said
+    assert "silo: not checked" in said and "silo: none" not in said, "no door: nothing was checked, never « none »"
     assert "raised hand: to_csv: no country: which tax applies?" in said
     assert "Anticipated before an agent acts, without to_csv (nothing is written)" in said
     assert (tmp_path / ".risen-learning" / "salt").is_file(), "at the root of the repository, wherever it starts"
@@ -158,7 +159,7 @@ def test_r69_the_replay_says_the_three_rules_then_what_is_new(tmp_path):
     ignore = tmp_path / ".risen-learning" / ".gitignore"
     ignore.write_text("own-line\n", encoding="utf-8")
     board.save_outbox()
-    assert ignore.read_text(encoding="utf-8").splitlines() == ["own-line", "last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json"]
+    assert ignore.read_text(encoding="utf-8").splitlines() == ["own-line", "last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json", "save.lock", "*.tmp"]
 
 
 # alone, then together

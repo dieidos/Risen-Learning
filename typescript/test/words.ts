@@ -67,7 +67,8 @@ async function main() {
     const said = execFileSync(process.execPath, ["app.js"], { cwd: deep, encoding: "utf8",
       env: { ...process.env, RL_SDK: join(__dirname, "..", "src", "index.js") } });
     check("the team is the repository's folder", said.includes(`Simulation of ${basename(tmp)}`));
-    check("the three rules, said", said.includes("duplicate: none") && said.includes("contradiction: none") && said.includes("silo: none"));
+    check("the three rules, said", said.includes("duplicate: none") && said.includes("contradiction: none") && said.includes("silo: not checked"));
+    check("no door: the silo not checked, never « none »", !said.includes("silo: none"));
     check("the raised hand waits", said.includes("raised hand: toCsv: no country: which tax applies?"));
     check("what if, nothing written", said.includes("Anticipated before an agent acts, without toCsv (nothing is written)"));
     check("at the root of the repository, wherever it starts", existsSync(join(tmp, ".risen-learning", "salt"))
@@ -117,7 +118,7 @@ async function main() {
     writeFileSync(ignore, "own-line\n");
     r69.saveOutbox();
     check("what stays here is named in .gitignore, even one written first",
-      same(readFileSync(ignore, "utf8").split("\n").filter(Boolean), ["own-line", "last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json"]));
+      same(readFileSync(ignore, "utf8").split("\n").filter(Boolean), ["own-line", "last-run.json", "outbox.json", "trials.json", "findings.json", "verdicts.json", "save.lock", "*.tmp"]));
 
     // the raised hand gives nothing back, blocks nothing, runs nothing again
     const runs: number[] = [];

@@ -1,7 +1,8 @@
 // The Map of a Board and the words of its Choices, split from `team_board.ts` (the repository's file-length
 // rule); `team_board.ts` re-exports them.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { local } from "./board_parts.js";
 import type { Board, Choice } from "./team_board.js";
 import { engineSaid } from "./trial_verdicts.js";
 
@@ -9,8 +10,7 @@ import { engineSaid } from "./trial_verdicts.js";
  *  nothing can be said new. Empty when all was read, or when no code is expected. */
 export function codeUnread(board: Board): string[] {
   board.readTheCode();
-  const map = join(board.dir, "map.json");
-  const expected = existsSync(join(board.dir, "doors")) || (existsSync(map) && readFileSync(map, "utf8").includes('"code"'));
+  const expected = existsSync(join(board.dir, "doors")) || !!local(board.dir, "map.json")?.includes('"code"');
   return expected ? [...board.unread] : [];
 }
 

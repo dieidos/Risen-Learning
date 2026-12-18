@@ -385,7 +385,7 @@ export class Client<ApplicationRequest extends { type: string } = never> {
     this.#initialized = false;
     this.#mcpSession = null;
     const { msg, headers } = await this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "initialize",
-      params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "risen-learning-ts", version: "0.1.1" } } });
+      params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "risen-learning-ts", version: "0.1.2" } } });
     if (!msg || msg.error) throw new RisenLearningError("SESSION", `the server refused the session: ${JSON.stringify(msg)}`);
     this.#mcpSession = headers.get("mcp-session-id");
     await this.#post({ jsonrpc: "2.0", method: "notifications/initialized" });

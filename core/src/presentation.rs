@@ -229,6 +229,9 @@ pub fn trial_games(
     if order.len() > GAMES || steps > JOURNEY {
         return (None, Some(format!("The engine was not asked: {} trials, {steps} steps; at most {GAMES} trials and {JOURNEY} steps", order.len())));
     }
+    if order.iter().any(|label| !verdicts.contains_key(label)) {
+        return (None, Some("Trial verdicts unknown. Run the tests again before asking for advice.".into()));
+    }
     let tokens: Vec<_> = rows
         .iter()
         .map(|r| &r.1)
@@ -269,7 +272,7 @@ pub fn trial_games(
                 .collect();
             if let Some(last) = steps.last_mut() {
                 last["won"] =
-                    serde_json::Value::Bool(verdicts.get(&order[k]).copied().unwrap_or(false));
+                    serde_json::Value::Bool(verdicts[&order[k]]);
             }
             serde_json::json!({ "ref": refs[k], "steps": steps })
         })
@@ -288,24 +291,124 @@ pub fn trial_games(
     )
 }
 
+#[derive(Clone, Copy)]
+enum Outcome {
+    Passed,
+    Failed,
+    Shared,
+    Unknown,
+}
+
+// Reject the entire answer before rendering even one suggestion. Older callers do not have the request.
+fn checked_game(got: &Value, request: &Value, refs: &BTreeMap<String, String>, names: &[String]) -> Option<Outcome> {
+    let fields = got.as_object()?;
+    if fields.is_empty() || fields.keys().any(|k| !matches!(k.as_str(), "on" | "anticipation" | "simulation")) {
+        return None;
+    }
+    let trials = request["games"].as_array();
+    let count = trials.map_or(GAMES, Vec::len);
+    if let Some(on) = got.get("on") {
+        if on.as_object()?.len() != 2 || on["games"].as_u64()? != count as u64 && trials.is_some()
+            || on["games"].as_u64()? > GAMES as u64 || on["steps"].as_u64()? > JOURNEY as u64 { return None; }
+        if let Some(games) = trials {
+            let steps: usize = games.iter().map(|g| g["steps"].as_array().map_or(0, Vec::len)).sum();
+            if on["steps"].as_u64()? != steps as u64 { return None; }
+        }
+    }
+    if let Some(sim) = got.get("simulation") {
+        let items = sim["proposals"].as_array()?;
+        if sim.as_object()?.len() != 3 || sim["episodes"].as_u64()? > count as u64
+            || sim["lesson"].as_u64()? > JOURNEY as u64 || items.len() > VERDICTS { return None; }
+        if let Some(games) = trials {
+            let mut played = 0usize;
+            for game in games {
+                for step in game["steps"].as_array()? {
+                    played += step["moves"].as_array()?.len();
+                }
+            }
+            if sim["lesson"].as_u64()? > played as u64 { return None; }
+        }
+        for item in items {
+            let moves = item["moves"].as_array()?;
+            if item.as_object()?.len() != 3 || !item["seen"].is_boolean() || !item["won"].is_boolean()
+                || (item["won"] == true && item["seen"] == false)
+                || moves.is_empty() || moves.len() > JOURNEY { return None; }
+            for n in moves { names.get(usize::try_from(n.as_u64()?).ok()?)?; }
+        }
+    }
+    let Some(a) = got.get("anticipation") else { return Some(Outcome::Unknown); };
+    let len = a.as_object()?.len();
+    match (a["word"].as_str()?, a["source"].as_str()) {
+        ("analogue", None) if len == 4 + usize::from(a.get("in").is_some()) => {
+            let id = a["game"].as_str()?;
+            refs.get(id)?;
+            let bound = match trials {
+                Some(games) => games.iter().find(|g| g["ref"] == id)?["steps"].as_array()?.len(),
+                None => JOURNEY,
+            } as u64;
+            let at = a["at"].as_u64()?;
+            if at >= bound || a["won"].as_bool()? != a.get("in").is_some() { return None; }
+            if let Some(games) = trials {
+                let steps = games.iter().find(|g| g["ref"] == id)?["steps"].as_array()?;
+                let win = steps[at as usize..].iter().position(|s| s["won"] == true);
+                if a.get("in").and_then(Value::as_u64) != win.map(|i| (i + 1) as u64) { return None; }
+            }
+            if let Some(n) = a.get("in") {
+                if !a["won"].as_bool()? || !(1..=bound-at).contains(&n.as_u64()?) { return None; }
+            }
+            Some(if a["won"].as_bool()? { Outcome::Passed } else { Outcome::Failed })
+        }
+        ("silence", Some("similar")) if len == 4 => {
+            let games = trials?;
+            let current = request["present"].as_str()?;
+            let size = games.iter().find(|g| g["ref"] == current)?["steps"].as_array()?.len();
+            let width = match request.get("window") {
+                Some(w) => usize::try_from(w.as_u64()?).ok()?,
+                // the engine's window when none is named (`GAME_WINDOW`): the present game but its first step, two
+                // to four steps, as the door reads it
+                None => size.saturating_sub(1).clamp(2, 4),
+            };
+            if width < 2 || width > size || size > JOURNEY { return None; }
+            let (mut eligible, mut passed) = (0, 0);
+            for g in games {
+                let steps = g["steps"].as_array()?;
+                if steps.len() >= width + if g["ref"] == current { width } else { 1 } {
+                    eligible += 1;
+                    passed += usize::from(steps.last()?["won"].as_bool()?);
+                }
+            }
+            let (p, f) = (a["passed"].as_u64()?, a["failed"].as_u64()?);
+            if p > passed as u64 || f > (eligible-passed) as u64 || p+f < 2 { return None; }
+            Some(if p == 0 { Outcome::Failed } else if f == 0 { Outcome::Passed } else { Outcome::Shared })
+        }
+        ("silence", Some("nothing_elected" | "too_short")) if len == 2 => Some(Outcome::Unknown),
+        _ => None,
+    }
+}
+
 /// What the engine said of the trials, in the names known here alone (B4): the trial the last one looks like and how
 /// it ended; the trials the engine proposes, said by the functions they call, never played.
 pub fn games_said(got: &Value, by_ref: &BTreeMap<String, String>, names: &[String]) -> Vec<String> {
+    render_game(got, by_ref, names, &Value::Null)
+}
+
+fn render_game(got: &Value, by_ref: &BTreeMap<String, String>, names: &[String], request: &Value) -> Vec<String> {
+    let Some(verdict) = checked_game(got, request, by_ref, names) else { return Vec::new(); };
+    let mut got = got.clone();
+    if let Some(items) = got.get_mut("simulation").and_then(|s| s["proposals"].as_array_mut()) {
+        items.sort_by_cached_key(|p| p["moves"].as_array().unwrap().iter()
+            .map(|n| names[n.as_u64().unwrap() as usize].as_str()).collect::<Vec<_>>());
+    }
+    crate::memory::prioritize(&mut got, request);
     let mut out = Vec::new();
     let seen = &got["anticipation"];
-    if let (Some("analogue"), Some(game), Some(at)) = (
-        seen["word"].as_str(),
-        seen["game"].as_str(),
-        seen["at"].as_u64(),
-    ) {
-        if let Some(label) = by_ref.get(game) {
-            let ended = if seen["won"].as_bool() == Some(true) {
-                "won"
-            } else {
-                "lost"
-            };
-            out.push(format!("  The last trial looks like '{label}' at its step {}; that trial was {ended}: to look at", at.saturating_add(1)));
-        }
+    if seen["source"] == "similar" {
+        let lead = if matches!(verdict, Outcome::Shared) { "Similar trials ended differently" } else { "Similar trials" };
+        out.push(format!("  {lead}: {} passed, {} failed.", seen["passed"], seen["failed"]));
+    } else if let (Some(game), Some(at)) = (seen["game"].as_str(), seen["at"].as_u64()) {
+        let label = &by_ref[game];
+        let ended = if matches!(verdict, Outcome::Passed) { "won" } else { "lost" };
+        out.push(format!("  The last trial looks like '{label}' at its step {}; that trial was {ended}: to look at", at+1));
     }
     let proposals: Vec<&serde_json::Value> = got["simulation"]["proposals"]
         .as_array()
@@ -313,6 +416,9 @@ pub fn games_said(got: &Value, by_ref: &BTreeMap<String, String>, names: &[Strin
         .flatten()
         .filter(|p| p.is_object() && p["seen"].as_bool() != Some(true))
         .collect();
+    if names.len() > VERDICTS && got["simulation"]["proposals"].as_array().is_some_and(|p| p.len() == VERDICTS) {
+        out.push("  This list is partial. Other functions may be worth trying.".to_string());
+    }
     if !proposals.is_empty() {
         out.push(format!(
             "  The engine proposes {} trial(s) to play here; the engine plays none:",
@@ -336,6 +442,7 @@ pub fn games_said(got: &Value, by_ref: &BTreeMap<String, String>, names: &[Strin
 /// JSON boundary for the two foreign language bindings. Tables stay local.
 pub fn prepare(kind: &str, data: &str) -> Option<String> {
     let out = match kind {
+        "batch" => return crate::memory::batch(data),
         "graph" => {
             let (facts, tokens): (Value, Vec<String>) = serde_json::from_str(data).ok()?;
             json!(silo_requests(&facts.to_string(), &tokens).ok()?)
@@ -364,9 +471,12 @@ pub fn reply(kind: &str, data: &str) -> Option<String> {
             graph_reply(&req, &order, &got, &head, ids)?
         }
         "game" => {
-            let (got, refs, names): (Value, BTreeMap<String, String>, Vec<String>) =
-                serde_json::from_str(data).ok()?;
-            json!(games_said(&got, &refs, &names))
+            let (got, refs, names, request): (Value, BTreeMap<String, String>, Vec<String>, Value) =
+                serde_json::from_str(data).or_else(|_| {
+                    let (a, b, c) = serde_json::from_str(data)?;
+                    Ok::<_, serde_json::Error>((a, b, c, Value::Null))
+                }).ok()?;
+            json!(render_game(&got, &refs, &names, &request))
         }
         _ => return None,
     };

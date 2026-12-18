@@ -1,7 +1,8 @@
 [package]
 name = "risen-learning"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
+rust-version = "1.89"
 license = "Apache-2.0"
 repository = "https://github.com/dieidos/Risen-Learning"
 homepage = "https://risen-learning.com"

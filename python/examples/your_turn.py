@@ -3,12 +3,11 @@ each of 15 flowers, read back as a table, sealed, and its receipt checked. Run f
 The table comes as a pandas DataFrame: `pip install "risen-learning[arrow]" pandas`.
 """
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from examples import iris_data  # noqa: E402 — the published iris.csv, under its sha256
-from risen_learning import Client  # noqa: E402
+try:
+    from examples import iris_data  # the published iris.csv, under its sha256
+except ImportError:
+    import iris_data  # run as a script: its own folder is on the path, the installed SDK comes first
+from risen_learning import Client
 
 flowers = iris_data.measures()[::10]                         # 15 flowers: one call each
 rl = Client.login(session="your-turn")

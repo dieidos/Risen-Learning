@@ -37,12 +37,15 @@ export { replaceLessonKeysForTests, SCHOOL_LESSON_KEYS, verifiedLesson } from ".
 const KEY_LOCK = "at-rest-key";
 /** Windows refuses a rename as access denied (EPERM, EACCES) while another process (an indexer, an antivirus) still
  *  holds the target open, for a few milliseconds: tried again within this bound, then refused as it came. */
-const REPLACE_TRIES = 10, REPLACE_PAUSE_MS = 20;
-function replaceFile(tmp: string, file: string): void {
-  for (let attempt = 0; ; attempt++) {
-    try { renameSync(tmp, file); return; } catch (e: any) {
-      if (process.platform !== "win32" || !["EPERM", "EACCES"].includes(e?.code) || attempt === REPLACE_TRIES - 1) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, REPLACE_PAUSE_MS);
+const REPLACE_WAIT_MS = 5_000, REPLACE_PAUSE_MS = 40; // many agents may want the same file at once
+/** @internal */
+export function replaceFile(tmp: string, file: string): void { patiently(() => renameSync(tmp, file)); }
+/** @internal A file another process is replacing refuses to be read too. */
+export function patiently<T>(action: () => T): T {
+  for (const until = Date.now() + REPLACE_WAIT_MS; ;) {
+    try { return action(); } catch (e: any) {
+      if (process.platform !== "win32" || !["EPERM", "EACCES"].includes(e?.code) || Date.now() >= until) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2 + Math.random() * REPLACE_PAUSE_MS); // never all at the same instant again
     }
   }
 }
@@ -138,7 +141,7 @@ export class NodeHeldLanes implements HeldLanes {
   load(key: string, name: string): { record: Kept | null; raw: Buffer | null } {
     const file = join(this.root(), `${name}.lane`);
     if (!existsSync(file)) return { record: null, raw: null };
-    const raw = readFileSync(file);
+    const raw = patiently(() => readFileSync(file));
     let plain: Uint8Array;
     try {
       plain = core().openAtRest(Buffer.from(key, "hex"), name, raw);
@@ -171,7 +174,7 @@ export class NodeHeldLanes implements HeldLanes {
     const file = join(dir, `${name}.lane`);
     const sealed = core().sealAtRest(Buffer.from(key, "hex"), randomBytes(12), name, containerOf(record));
     this.#locked(name, () => {
-      const current = existsSync(file) ? readFileSync(file) : null;
+      const current = existsSync(file) ? patiently(() => readFileSync(file)) : null;
       const same = current === null ? expected === null : expected !== null && current.equals(expected);
       if (!same) throw new RisenLearningError("ACTS_MOVED", "this path changed since it was read: read it again");
       const tmp = join(dir, `${name}.${randomBytes(4).toString("hex")}.tmp`);

@@ -283,10 +283,10 @@ impl Trail<'_> {
                 Ok(json!([a.seat, traits(&a.traits)?, gestures(&a.allowed)?]))
             })
             .collect();
-        Self::advice_of(&self.ask("deliberate", json!({"fingerprint": asked?}))?)
+        Self::advice_of(&self.ask("deliberate", json!({"fingerprint": asked?}))?, acts)
     }
     /// The advice an answer carries, or the engine's refusal.
-    fn advice_of(a: &Value) -> Result<Advice, Error> {
+    fn advice_of(a: &Value, acts: &[Ask]) -> Result<Advice, Error> {
         let Some(list) = a["advice"].as_array() else {
             return Err(err("ENGINE", a["error"].as_str().or(a["refused"].as_str()).unwrap_or("no advice").to_string()));
         };
@@ -301,6 +301,11 @@ impl Trail<'_> {
         let Some(advice) = advice else {
             return Err(err("ENGINE", format!("advice out of the Actions: each case is a silence or numbered 1 to {SCHOOL_ACTIONS}")));
         };
+        if advice.len() != acts.len()
+            || advice.iter().zip(acts).any(|(case, ask)| case.is_some_and(|x| !ask.allowed.contains(&x)))
+        {
+            return Err(err("ENGINE", "expected one allowed Action or silence per moment"));
+        }
         Ok(Advice {
             advice,
             audit_failed: a["audit_failed"].as_bool().unwrap_or(false),
@@ -327,7 +332,7 @@ impl Trail<'_> {
         let mut receipt = day(&moment.lived, 1)?;
         let mark = if moment.governed { ORIGIN_GOVERNED } else { ORIGIN_DECIDED };
         receipt.push(json!([moment.seat, traits(&moment.traits)?, gestures(&moment.allowed)?, mark]));
-        Self::advice_of(&self.ask("decide", json!({"receipt": receipt}))?)
+        Self::advice_of(&self.ask("decide", json!({"receipt": receipt}))?, std::slice::from_ref(moment))
     }
     /// Decide: the trail's signed receipt and the public key that verifies it.
     pub fn decide(&self) -> Result<Value, Error> {
@@ -351,5 +356,18 @@ impl Trail<'_> {
     /// Delete the trail's file on this machine (the engine keeps nothing): 1 if there was one, else 0. No key.
     pub fn forget(&self) -> Result<u64, Error> {
         Ok(self.ask("erase", json!({}))?["erased"].as_u64().unwrap_or(0))
+    }
+}
+
+#[cfg(test)]
+mod advice_checks {
+    use super::*;
+    #[test]
+    fn one_allowed_answer_per_moment() {
+        let ask = Ask { seat: 0, traits: vec![0.5], allowed: vec![2, 5], lived: vec![], governed: false };
+        for bad in [json!([]), json!([3]), json!([2, 2])] {
+            assert!(Trail::advice_of(&json!({"advice":bad}), std::slice::from_ref(&ask)).is_err());
+        }
+        assert!(Trail::advice_of(&json!({"advice":[5]}), &[ask]).is_ok());
     }
 }

@@ -48,7 +48,8 @@ def test_an_index_with_its_digests_is_judged_by_what_the_files_hold(tmp_path):
     from risen_learning import code as _code
 
     module = shop(tmp_path)
-    assert _code.write_sum(tmp_path).read_text(encoding="utf-8").endswith("  shop.py\n")
+    sums = _code.write_sum(tmp_path).read_text(encoding="utf-8").splitlines()
+    assert sums[0].endswith("  shop.py") and sums[1] == f"{_code.SEEN}  app.py", "app.py: seen, not read by the index"
     late = time.time() + 60
     os.utime(tmp_path / "shop.py", (late, late))  # a clone dates the files as it likes
     with Board("shop-team", root=tmp_path) as board:
@@ -63,6 +64,31 @@ def test_an_index_with_its_digests_is_judged_by_what_the_files_hold(tmp_path):
     with open(tmp_path / "shop.py", "a", encoding="utf-8") as f:
         f.write("\n# changed\n")
     assert "older than the code" in str(Board("shop-team", root=tmp_path)._draw()), "changed content: write it again"
+
+
+def test_a_file_come_since_or_gone_makes_the_index_old(tmp_path):
+    """Verification of (F2): beside its digests, a module an agent adds, or a file the index read that is gone,
+    makes the index old: never left out of the Map, never a silo of a function that is no more."""
+    from risen_learning import code as _code
+
+    shop(tmp_path)
+    _code.write_sum(tmp_path)
+    held = lambda: isinstance(_code.source(tmp_path, [tmp_path]), tuple)
+    assert held(), "as written: the index holds"
+    for kept in ("node_modules", ".venv", "build"):  # tools, environments, builds: never code come since
+        (tmp_path / kept).mkdir()
+        (tmp_path / kept / "x.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("not code\n", encoding="utf-8")
+    assert held(), "neither a tool's folder nor another language"
+    (tmp_path / "legacy.py").write_text("def migrate():\n    return 1\n", encoding="utf-8")
+    assert "older than the code" in _code.source(tmp_path, [tmp_path]), "a module come since: write it again"
+    (tmp_path / "legacy.py").unlink()
+    assert held()
+    shop_py = (tmp_path / "shop.py").read_bytes()
+    (tmp_path / "shop.py").unlink()
+    assert "older than the code" in _code.source(tmp_path, [tmp_path]), "a file the index read, gone: write it again"
+    (tmp_path / "shop.py").write_bytes(shop_py)
+    assert held()
 
 
 def test_a_flow_the_code_leads_to(tmp_path):

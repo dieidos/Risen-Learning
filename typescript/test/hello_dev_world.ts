@@ -141,7 +141,7 @@ export function kept(repo: string, folder: string, values: string[], searched: s
 export function simulated(said: string): Promise<void> {
   base.floor("floor 5 — map.simulate and map.anticipate");
   return base.step("map.simulate(): the three rules in order, then the new calls; exit code 0 to 3", () => {
-    assert.ok(said.includes("duplicate: none") && said.includes("contradiction: none") && said.includes("silo: none"));
+    assert.ok(said.includes("duplicate: none") && said.includes("contradiction: none") && said.includes("silo: not checked"));
     shows(...block(said.trimEnd(), "Simulation of", "Anticipated"));
   });
 }

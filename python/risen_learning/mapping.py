@@ -1,10 +1,10 @@
-"""`use_map`: the Map of the code, its replay and its « what if » (to 174, 176, 179).
+"""`use_map`: the Map of the code, its replay and its Â« what if Â» (to 174, 176, 179).
 
     map = use_map                        # the Map (this name hides Python's own `map`)
     print(map)                             # the modules, their flows, the Choices that wait
     print(map.simulate())                  # duplicate, contradiction, silo; then what is new; `.code` 0, 1 or 2
     print(map.anticipate(without=to_csv))  # the Map without the trials to_csv ran in: nothing is written
-    print(map.simulate.prove(client))    # each silo proven by the engine, or still « to look at »
+    print(map.simulate.prove(client))    # each silo proven by the engine, or still Â« to look at Â»
 
 `use_map()` opens the run's Board at the root of the git repository, wherever the program starts, where
 `.risen-learning/` lives; the team is the folder's name, and the trial opens and closes with the run.
@@ -13,17 +13,17 @@ opens its Board at the team's door, the one that sign-in reaches; with none, wit
 asked only when the run needs it (a raised hand's precedent, a held function's caller), never a sign-in; without a
 network, a raised hand is Silence and a held function stays held.
 
-A `Board` opened by hand (`with Board("team", who=…, door=…):`) is used instead. Its readings, the second level, are
+A `Board` opened by hand (`with Board("team", who=â€¦, door=â€¦):`) is used instead. Its readings, the second level, are
 parameters: `focus=` what surrounds an Idea (its thread, or with `level=` the Map around it),
 `at=` the Map committed at a revision, `level=` `"module"` or `"function"`, `change=` one change, its Choices and whether it may merge.
 
 **The replay's code**: 0, everything holds; 1, a rule is broken (a duplicate, a contradiction), which
 the agent corrects alone; 2, a Choice waits for a person. 1 and 2 block the merge; 3 says the code could not be read,
 so nothing is said. What was not checked (no trial) does
-not close it, and a silo not proven is « to look at », never « useless »: it closes nothing until the
+not close it, and a silo not proven is Â« to look at Â», never Â« useless Â»: it closes nothing until the
 engine proves it.
 
-**The engine proves the silos**: `simulation.prove(client)`
+**The engine proves the silos** (; cahier Â§ 8.5.7, usage 4): `simulation.prove(client)`
 presents the Map's call graph to the engine in one held request, on the developer's own space, and nothing of it stays
 there. Every node is a number drawn for that request alone (never a token, a name, a path or a value); an edge is a
 pair of them, walked by a run or deduced from the index. For each function the Map says never reached, the engine
@@ -33,8 +33,8 @@ silo** and the Map's word is wrong. A silo the engine did not answer for stays t
 at most: the others stay to look at, and it is said.
 
 **The engine, asked on its own**: with a sign-in kept on this machine, `map.simulate` asks the same
-proof itself, and presents the trials as games — each trial a game, each probed call a step (its move a number drawn
-for the request, its result's shape in ten numbers), won when the trial ended without an error — so that the engine says
+proof itself, and presents the trials as games â€” each trial a game, each probed call a step (its move a number drawn
+for the request, its result's shape in ten numbers), won when the trial ended without an error â€” so that the engine says
 which earlier trial the last one looks like, and proposes trials to play (named here, never played). At most one
 request of each kind, within `ENGINE_WAIT`; past the engine's bounds nothing is sent, and it is said. What the engine
 says is to look at: `.code` does not change unless `prove(client)` was asked by hand. `map.anticipate()` presents the
@@ -51,6 +51,7 @@ import subprocess
 import sys
 import time
 
+from . import map_files
 from .ideas import _open, _session, _trial
 from .transport import within_due
 
@@ -113,7 +114,7 @@ class _KeptDoor:
         if self._client is None:
             try:
                 self._client = _kept_client() or self._TRIED
-            except Exception:  # noqa: BLE001 — no network, a door that does not answer: nothing, for this Board
+            except Exception:  # noqa: BLE001 â€” no network, a door that does not answer: nothing, for this Board
                 self._client = self._TRIED
         if self._client is self._TRIED:
             raise RisenLearningError("NO_KEPT_SIGN_IN", "no sign-in kept on this machine: risen-learning login")
@@ -177,7 +178,7 @@ class Map:
         return Simulation(self._board, self._drawn())
 
     def anticipate(self, *, only=None, without=None):
-        """The Map of some trials only — trial labels, or probed functions standing for the trials they ran in.
+        """The Map of some trials only â€” trial labels, or probed functions standing for the trials they ran in.
         Would it give the same without this piece? Nothing is written, and nothing is taken out of the code."""
         if only is None and without is None:
             raise TypeError("anticipate: only= or without=")
@@ -204,11 +205,12 @@ class Simulation:
         self.new = drawn.new
         self.unread = board.code_unread()
         self.trials = bool(drawn.facts.get("ideas"))
+        self._doors = bool((drawn.facts.get("code") or {}).get("doors"))  # a silo is what no door reaches
         self._accepted: list[str] = []
         self.corrected = [] if self.unread else _corrected(board, [*self.duplicate, *self.contradiction, *self.silo],
                                                            self.trials, self._accepted)
         self.proven: list = []  # silos the engine proved: nothing of the graph reaches them
-        self.not_silo: list = []  # silos a walked call reaches: the Map's « never reached » was wrong
+        self.not_silo: list = []  # silos a walked call reaches: the Map's Â« never reached Â» was wrong
         self.proof: "str | None" = None  # why no proof was asked, when none was
         self._engine_said: "list[str]" = []  # what the engine said of the trials, in the local names
         self._asked = False  # the proof asked by hand (`prove`): only then may it change the code
@@ -233,7 +235,7 @@ class Simulation:
         3, the code could not be read, so nothing is said. A silo not proven closes nothing."""
         if self.unread:
             return 3
-        # a proven silo, the agent takes it out alone (160) — when the proof was asked by hand: the engine asked on its
+        # a proven silo, the agent takes it out alone (160) â€” when the proof was asked by hand: the engine asked on its
         # own never changes what the code means, and never fails a green run
         if self.duplicate or self.contradiction or (self.proven and self._asked):
             return 1
@@ -267,6 +269,8 @@ class Simulation:
                 continue
             elif word != "silo" and not self.trials:  # two results compared, a changed one: only trials say it
                 out.append(f"  {word}: not checked. It takes trials run under the probes; the code alone does not say it.")
+            elif word == "silo" and not self._doors:  # without a door, nothing was checked: never « none »
+                out.append("  silo: not checked. It takes a door, named in .risen-learning/doors or accepted with map --accept.")
             else:
                 out.append(f"  {word}: none" + ("" if self.trials else ", in what the code says of itself"))
             out += [said(c) for c in found]
@@ -285,17 +289,18 @@ class Simulation:
         return "\n".join([f"Simulation of {self._board.team}: what changed since the committed Map", *self.lines()])
 
 
+@map_files.one_at_a_time
 def _corrected(board, found: list, trials: bool, accepted: list[str]) -> "list[str]":
     """What the agent corrected since the last simulation: a finding of the rules then, gone now. A
     duplicate or a contradiction is said gone only when trials ran (without them, it was not checked, and stays kept).
     The findings are kept in `.risen-learning/findings.json`, on this machine: ids, natures and tokens, never a name."""
 
-    from .team_board import _NATURE_SAYS, Choice, _ignore_local
+    from .team_board import _NATURE_SAYS, Choice
 
     folder = pathlib.Path(board.dir)
     path = folder / FINDINGS
     try:
-        before = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+        before = json.loads(map_files.local(path) or "[]")
     except (OSError, ValueError):
         before = []
     now = {c.id for c in found}
@@ -315,9 +320,9 @@ def _corrected(board, found: list, trials: bool, accepted: list[str]) -> "list[s
         target = accepted if f.get("accepted") is True else gone
         target.append(_NATURE_SAYS[c.nature](c, named) if c.nature in _NATURE_SAYS else c.nature)
     if folder.is_dir():
-        _ignore_local(folder)
+        map_files.ignore_local(folder)
         kept += [{"id": c.id, "nature": c.nature, "replay": c.replay, "subject": list(c.subject)} for c in found]
-        path.write_text(json.dumps(kept, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        map_files.put(path, json.dumps(kept, indent=1, sort_keys=True) + "\n")
     return gone
 
 
@@ -332,7 +337,7 @@ def silo_requests(facts: dict, unreached: list) -> "tuple[list[dict], list[dict]
 
 def prove_silos(client, facts: dict, silos: list) -> dict:
     """The silos the Map says never reached, presented to the engine, on the developer's own space.
-    → `{"proven": [Choice ids], "to_look_at": [ids], "not_silo": [ids], "unasked": None | why}`. A silo of another
+    â†’ `{"proven": [Choice ids], "to_look_at": [ids], "not_silo": [ids], "unasked": None | why}`. A silo of another
     nature (a pruning), or one the engine gave no word for, stays to look at: nothing is taken out without a proof."""
     from .client import RisenLearningError
 
@@ -373,7 +378,9 @@ def _engine_client():
         try:
             within_due(ENGINE_WAIT)
             _ENGINE = _kept_client() or False
-        except Exception:  # noqa: BLE001 — no network, a door that does not answer: none, for this process
+            if _ENGINE:
+                _ENGINE.context = "personal"  # the Map's requests are the developer's own; this Client serves them alone
+        except Exception:  # noqa: BLE001 â€” no network, a door that does not answer: none, for this process
             _ENGINE = False
     return _ENGINE or None
 
@@ -392,7 +399,7 @@ def _within(work, wait: float):
         transport.DUE.at = due
         try:
             box.append(work())
-        except Exception:  # noqa: BLE001 — Silence: the local Map is what is said
+        except Exception:  # noqa: BLE001 â€” Silence: the local Map is what is said
             pass
 
     t = threading.Thread(target=run, name="risen-learning-request", daemon=True)
@@ -424,7 +431,7 @@ def _engine_reads(simulation) -> None:
             found["graph"] = prove_silos(client, simulation._drawn.facts, simulation.silo)
         if games:
             within_due(ENGINE_WAIT)  # a slow graph: past the wait, no game request starts
-            found["game"] = _games_said(simulation._board, client.request(games[0]), *games[1:])
+            found["game"] = _games_said(simulation._board, client.request(games[0]), *games[1:], request=games[0])
 
     _within(ask, ENGINE_WAIT)
     if isinstance(found.get("graph"), dict):
@@ -438,14 +445,17 @@ def _trial_games(board, labels=None):
     passages = [p for p in board.passages() if p.get("trial") is not None]
     rows = [(p["trial"], p["idea"], p.get("output_shape") or "") for p in passages
             if labels is None or p["trial"] in labels]
-    verdicts = {t: board._won(t, passages) for t in {r[0] for r in rows}}
+    labels_seen = {r[0] for r in rows}
+    if labels_seen.intersection(getattr(board, "_unknown_verdicts", ())):
+        return None, "Trial verdicts unknown. Run the tests again before asking for advice."
+    verdicts = {t: board._won(t, passages) for t in labels_seen}
     return json.loads(probe._core().prepare("game", json.dumps([rows, verdicts])))
 
 
-def _games_said(board, got, by_ref: dict, by_number: list) -> "list[str]":
+def _games_said(board, got, by_ref: dict, by_number: list, request=None) -> "list[str]":
     from . import probe
 
-    data = [got, by_ref, [board.name(t) for t in by_number]]
+    data = [got, by_ref, [board.name(t) for t in by_number], request]
     return json.loads(probe._core().reply("game", json.dumps(data)) or "[]")
 
 
@@ -472,7 +482,7 @@ def _anticipated(board, drawn, only, without):
         client = _engine_client()
         if client is not None:
             within_due(ENGINE_WAIT)
-            said.extend(_games_said(board, client.request(games[0]), *games[1:]))
+            said.extend(_games_said(board, client.request(games[0]), *games[1:], request=games[0]))
 
     _within(ask, ENGINE_WAIT)
     drawn._engine_said += said
