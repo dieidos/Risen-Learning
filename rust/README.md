@@ -2,6 +2,8 @@
 
 **A shared Blackboard for AI agents**
 
+[![CI](https://github.com/dieidos/Risen-Learning/actions/workflows/ci.yml/badge.svg)](https://github.com/dieidos/Risen-Learning/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/risen-learning)](https://pypi.org/project/risen-learning/) [![npm](https://img.shields.io/npm/v/risen-learning)](https://www.npmjs.com/package/risen-learning) [![crates.io](https://img.shields.io/crates/v/risen-learning)](https://crates.io/crates/risen-learning) [![License: Apache-2.0, except plugin/](https://img.shields.io/badge/license-Apache--2.0%2C%20except%20plugin%2F-blue)](https://github.com/dieidos/Risen-Learning/blob/main/LICENSE)
+
 One agent can pick up what another has learned. Your decisions stay on record.
 
 **[Review code](#for-developers)** · **[Check model results](#for-data-scientists)**
@@ -11,6 +13,10 @@ Your tests pass, but did your agent skip a check? Risen Learning records the cal
 The **Blackboard** is what agents share. For code, it is a Map saved with your project, where Agent B finds Agent A’s open question. For evaluations, it is a signed receipt that B can verify.
 
 Risen Learning is the engine behind [dieidos](https://dieidos.io/en). The Blackboard lets agents share what they learned, while people retain control over what happens next.
+
+**Free and open source:** the SDK in Python, TypeScript and Rust, and the Dieidos Language, under Apache-2.0. Its four gestures cost 0 credits. **Paid:** in the [dieidos plugin](https://dieidos.io/en/install?for=engineer), Decide and Deliberate cost 10 credits per result. The plugin is proprietary, and the engine on ai.dieidos.io is private. [Costs](#what-it-costs)
+
+Two components, two version numbers: the open SDK is at **0.1.3**, the dieidos plugin at **1.8.5**. [What stays stable within 0.1.x](https://github.com/dieidos/Risen-Learning/blob/main/VERSIONS.md)
 
 Rust 1.89+ · Add the library to your own project with
 
@@ -24,6 +30,19 @@ cargo add risen-learning
 | No activity date. Keep the account open? | B finds one open question. The account stays open. |
 | Must my model always predict a species? | It can abstain when evidence is scarce. |
 | Can I verify the result without seeing the journal? | Check the signed receipt for changes. |
+
+## Four gestures
+
+Everything on the Blackboard comes down to four gestures. The agent holds the code. You hold the agent.
+
+| Gesture | What it does | Cost |
+|---|---|---|
+| **Write** | Records an act (who, what, outcome) on the trail. | 0 credits |
+| **Read** | For a person and a task, answers Sure, “Maybe, if…” or Silence, without writing anything. | 0 credits |
+| **Deliberate** | Over several rounds, each human choice comes back to you first. | SDK 0 · plugin 10 per result |
+| **Decide** | Returns the decision and its receipt, or raises a hand when a person must choose. | SDK 0 · plugin 10 per result |
+
+In this SDK you meet them in two places. For code, Agent A writes an open question on the Map and Agent B reads it. For evaluations, you write results, read your journal, check a record and get a signed receipt ([on an evaluation journal](#the-four-gestures-on-an-evaluation-journal)).
 
 ## Try Accounts offline
 
@@ -69,7 +88,7 @@ Run B again to check the same question. To restart with A, use a fresh folder. F
 
 ### Every test passes. What changed?
 
-Ada ordered 12.5 and Bob ordered 4.0. The test only checks that Ada’s export **starts** with 12.5. It will still pass if Bob’s order appears next.
+Ada’s export should show only her order, 12.5. The test only checks that it **starts** with 12.5, so it still passes when Bob’s 4.0 leaks in after it.
 
 Mark the export and the access check, `orders`. The Map records calls observed during tests in `.risen-learning/`. Here is the original code.
 
@@ -394,7 +413,7 @@ The signature confirms the integrity of the recorded outcomes and confidence. It
 
 [Data science guide](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md) · [Measures and reproducibility](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#measures-and-reproducibility)
 
-## Four gestures
+### The four gestures on an evaluation journal
 
 [dieidos](https://dieidos.io/en) separates reading context, considering a decision and authorising action (**READ → THINK → WRITE**). The SDK’s four gestures are operations you can use on an evaluation journal.
 
