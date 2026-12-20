@@ -20,14 +20,14 @@
 // discovery follows no redirection (a 3xx is refused, `DISCOVERY`);
 // the `resource` is sent (RFC 8707) to the authorisation, the code exchange, the device grant and the refresh.
 // Rotation, tolerant: a refresh answer with no new `refresh_token` keeps the previous one.
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /** The device grant (RFC 8628 §3.4). */
 export const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
-import { BLACKBOARD_SCOPES as SCOPES } from "./scopes.js";
+import { open } from "./programs.js";
+import { BLACKBOARD_SCOPES as SCOPES, requireGrant } from "./scopes.js";
 import { dueSignal } from "./engine_due.js";
 /** The SDK's own public client (no secret), registered once at the authorisation server: every sign-in of the three
  *  SDKs is sent under it, never a registration of the moment. */
@@ -56,10 +56,11 @@ async function json(url: string, form?: Record<string, string>): Promise<Record<
 }
 
 /** `json`, with the answer's HTTP status. */
-async function answered(url: string, form?: Record<string, string>): Promise<{ status: number; body: Record<string, any> }> {
-  const init: RequestInit = { headers: { Accept: "application/json" }, signal: dueSignal() };
+async function answered(url: string, form?: Record<string, string>, waitMs?: number, strict = false): Promise<{ status: number; body: Record<string, any> }> {
+  const init: RequestInit = { headers: { Accept: "application/json" }, signal: waitMs === undefined ? dueSignal() : AbortSignal.timeout(waitMs) };
   if (form) Object.assign(init, { method: "POST", body: new URLSearchParams(form),
     headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" } });
+  if (strict) init.redirect = "error";
   const res = await fetch(url, init);
   const raw = await res.text();
   try { return { status: res.status, body: raw ? JSON.parse(raw) : {} }; } catch { throw new LoginError("SERVER", `${url}: HTTP ${res.status}`); }
@@ -202,10 +203,7 @@ export function hasDisplay(): boolean {
 
 /** The system's own browser, by its command: one argument, no shell, not waited for. */
 function systemOpen(url: string): void {
-  if (!hasDisplay()) return;
-  const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
-    : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
-  try { spawn(cmd, args, { stdio: "ignore", detached: true, shell: false }).on("error", () => {}).unref(); } catch { /* the line said is enough */ }
+  if (hasDisplay()) open(url);
 }
 
 /** RFC 8628: a code to type on the dieidos page, then the poll — its interval kept, slowed when asked. The page is said,
@@ -236,21 +234,19 @@ export async function deviceLogin(meta: Meta, say: (line: string) => void = cons
 
 /** The system's own browser, by its command; the address is said too, in case none opens. */
 function openInBrowser(url: string): void {
-  const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
-    : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
   console.log(`Open ${url}`);
-  spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+  open(url);
 }
 
 /** RFC 8252 §7.3: the consent page in the browser, its answer on the local loopback; PKCE S256. */
 export async function browserLogin(meta: Meta, openUrl: (url: string) => unknown = openInBrowser, timeoutMs = 300_000,
-  fixedClient?: string): Promise<Tokens> {
-  let answered!: (q: URLSearchParams) => void;
-  const got = new Promise<URLSearchParams>((ok) => (answered = ok));
+  fixedClient?: string, scope = SCOPES): Promise<Tokens> {
+  let complete!: (q: URLSearchParams) => void;
+  const got = new Promise<URLSearchParams>((ok) => (complete = ok));
   const srv = createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end("<p>Vous pouvez revenir à votre terminal.</p>");
-    answered(new URL(req.url ?? "/", "http://127.0.0.1").searchParams);
+    complete(new URL(req.url ?? "/", "http://127.0.0.1").searchParams);
   });
   await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
   try {
@@ -260,17 +256,32 @@ export async function browserLogin(meta: Meta, openUrl: (url: string) => unknown
     const state = b64url(randomBytes(16));
     const challenge = b64url(createHash("sha256").update(verifier).digest());
     openUrl(`${meta.authorization_endpoint}?${new URLSearchParams(withResource({ client_id: clientId, redirect_uri: redirect,
-      response_type: "code", code_challenge: challenge, code_challenge_method: "S256", scope: SCOPES, state }, meta.resource))}`);
+      response_type: "code", code_challenge: challenge, code_challenge_method: "S256", scope, state }, meta.resource))}`);
     let timer: NodeJS.Timeout | undefined;
     const q = await Promise.race([got, new Promise<null>((ok) => (timer = setTimeout(() => ok(null), timeoutMs)))]);
     clearTimeout(timer);
-    if (!q || q.get("state") !== state || !q.get("code")) throw new LoginError(q?.get("error") ?? "access_denied", "the consent did not come back");
-    const a = await json(meta.token_endpoint, withResource({ grant_type: "authorization_code", code: q.get("code")!,
-      redirect_uri: redirect, client_id: clientId, code_verifier: verifier }, meta.resource));
+    if (!q || (scope !== SCOPES && q.get("iss") !== meta.issuer) || q.has("error") || q.get("state") !== state || !q.get("code")) throw new LoginError(q?.get("error") ?? "access_denied", "the consent did not come back");
+    const form = withResource({ grant_type: "authorization_code", code: q.get("code")!,
+      redirect_uri: redirect, client_id: clientId, code_verifier: verifier }, meta.resource);
+    const {status, body: a} = await answered(meta.token_endpoint, form, undefined, scope !== SCOPES);
+    if (scope !== SCOPES) {
+      if (status !== 200 || "error" in a) throw new LoginError("access_denied", "Application sign-in refused");
+      requireGrant(a.scope, scope);
+      if (a.token_type?.toLowerCase() !== "bearer" || typeof a.access_token !== "string" || !a.access_token) {
+        throw new LoginError("TOKEN", "Invalid application token");
+      }
+    }
     return tokens(meta, clientId, a);
   } finally {
     srv.close();
   }
+}
+
+/** The sign-in of this refresh token ended at the door (RFC 7009); false when it names no address for it, or refuses. */
+export async function revoked(meta: Meta, clientId: string, refresh: string): Promise<boolean> {
+  if (!meta.revocation_endpoint) return false;
+  const { status } = await answered(meta.revocation_endpoint, { token: refresh, token_type_hint: "refresh_token", client_id: clientId }, 10_000);
+  return status === 200;
 }
 
 /** The access token renewed by its refresh token — rotated when the server gives a new one, else the previous one

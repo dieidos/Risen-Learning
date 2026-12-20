@@ -64,16 +64,29 @@ type KeptDoor = std::sync::Arc<dyn Fn(&serde_json::Value) -> Result<serde_json::
 /// Client is made at the first request, so a run that asks nothing of the door sends nothing.
 fn kept_door() -> Option<KeptDoor> {
     let endpoint = crate::door(None).ok()?;
-    let chain = crate::kept_sign_in::SystemSignInKeychain;
-    if !crate::kept_sign_in::held(&chain, &endpoint, &crate::oauth::fixed_client_id(None)) {
+    if !crate::sign_in_here(&endpoint) {
         return None;
     }
     // the Client of the kept sign-in, made at the door's first request and kept for the Map's life:
     // `Some(None)`, tried and nothing — never tried again at each point
     let kept: std::sync::Mutex<Option<Option<crate::Client>>> = std::sync::Mutex::new(None);
+    // no answer: not tried again at each point either, only once 30 seconds have passed
+    let failed: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
     Some(std::sync::Arc::new(move |req: &serde_json::Value| {
         let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
-        let client = kept.get_or_insert_with(|| crate::Client::kept(None).ok().flatten());
+        let mut failed = failed.lock().unwrap_or_else(|p| p.into_inner());
+        if failed.is_some_and(|at| at.elapsed() >= std::time::Duration::from_secs(30)) {
+            (*kept, *failed) = (None, None);
+        }
+        let client = kept.get_or_insert_with(|| {
+            crate::Client::kept(None).unwrap_or_else(|_| {
+                *failed = Some(std::time::Instant::now());
+                None
+            })
+        });
+        if failed.is_some() {
+            return Err("TRANSPORT: the sign-in kept on this machine could not be used: the service did not answer".to_owned());
+        }
         let Some(made) = client.as_ref() else {
             return Err("NO_KEPT_SIGN_IN: no sign-in kept on this machine: risen-learning login".to_owned());
         };
@@ -91,8 +104,8 @@ pub const THREE: [&str; 3] = ["duplicate", "contradiction", "silo"];
 pub const FINDINGS: &str = "findings.json";
 
 fn git_root() -> PathBuf {
-    let top = std::process::Command::new("git").args(["rev-parse", "--show-toplevel"]).output().ok();
-    let top = top.filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+    let top = risen_learning_core::programs::git(&["rev-parse", "--show-toplevel"], std::path::Path::new("."));
+    let top = top.map(|o| String::from_utf8_lossy(&o).trim().to_owned());
     top.filter(|t| !t.is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
@@ -152,9 +165,7 @@ impl Map {
 
     /// The Map replayed against the committed one: the three rules, then what is new; its `code()`.
     pub fn simulate(&self) -> Simulation {
-        let mut simulation = Simulation::of(&self.board, self.drawn());
-        engine_reads(&mut simulation, &self.board, process_engine()); // with a sign-in kept here
-        simulation
+        Simulation::replayed(&self.board, &self.drawn())
     }
 
     /// The Map of some trials only: trial labels, or probed functions' names standing for the trials they ran in, as
@@ -164,33 +175,45 @@ impl Map {
     /// With neither `only` nor `without`.
     pub fn anticipate(&self, only: &[&str], without: &[&str]) -> TeamMap {
         assert!(!(only.is_empty() && without.is_empty()), "anticipate: only or without");
-        let passages = self.board.passages();
-        // a trial's label, or a probed function's name standing for the trials it ran in, as in Python and TypeScript
-        let own = |labels: &[&str]| -> BTreeSet<String> {
-            let mut out = BTreeSet::new();
-            for label in labels {
-                let ran = passages.iter().filter(|p| self.board.name(&p.idea) == *label);
-                let trials: Vec<String> = ran.filter_map(|p| p.context.trial.clone()).collect();
-                if trials.is_empty() || passages.iter().any(|p| p.context.trial.as_deref() == Some(*label)) {
-                    out.insert((*label).to_owned());
-                }
-                out.extend(trials);
-            }
-            out
-        };
-        let selection = Selection { with: (!only.is_empty()).then(|| own(only)), without: own(without) };
         let (said, which) = if only.is_empty() { (without, "without") } else { (only, "only") };
-        let title = format!("Anticipated before an agent acts, {which} {} (nothing is written)", said.join(", "));
-        let drawn = self.board.map_of(&selection);
-        let facts = Facts::from_json(&drawn.facts).expect("the Map's own facts");
-        let mut map = self.board.said(&facts, drawn.choices, None, Some(&title));
-        // with a sign-in kept here, the trials it keeps presented to the engine; the Map redrawn stays here
-        let every: Vec<String> = passages.iter().filter_map(|p| p.context.trial.clone()).collect();
-        let kept: BTreeSet<String> = every.into_iter()
-            .filter(|t| selection.with.as_ref().is_none_or(|w| w.contains(t)) && !selection.without.contains(t)).collect();
-        map.engine_said(&anticipated(&self.board, &kept, process_engine()));
-        map
+        anticipate_on(&self.board, only, without, &format!("Anticipated before an agent acts, {which} {} (nothing is written)", said.join(", ")))
     }
+}
+
+/// The Map of some trials of a Board only, under this title; nothing is written.
+pub(crate) fn anticipate_on(board: &Board, only: &[&str], without: &[&str], title: &str) -> TeamMap {
+    let passages = board.passages();
+    // a trial's label, else a probed function, by its key or its short name, standing for the trials it ran in — the
+    // same in the three languages; a label no trial carries selects nothing
+    let own = |labels: &[&str]| -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for label in labels {
+            if passages.iter().any(|p| p.context.trial.as_deref() == Some(*label)) {
+                out.insert((*label).to_owned());
+                continue;
+            }
+            let token = board.idea(label);
+            let mut ran: Vec<_> = passages.iter().filter(|p| p.idea == token).collect();
+            if ran.is_empty() {
+                ran = passages.iter().filter(|p| board.name(&p.idea) == *label).collect();
+            }
+            if ran.is_empty() {
+                out.insert((*label).to_owned());
+            }
+            out.extend(ran.iter().filter_map(|p| p.context.trial.clone()));
+        }
+        out
+    };
+    let selection = Selection { with: (!only.is_empty()).then(|| own(only)), without: own(without) };
+    let drawn = board.map_of(&selection);
+    let facts = Facts::from_json(&drawn.facts).expect("the Map's own facts");
+    let mut map = board.said(&facts, drawn.choices, None, Some(title));
+    // with a sign-in kept here, the trials it keeps presented to the engine; the Map redrawn stays here
+    let every: Vec<String> = passages.iter().filter_map(|p| p.context.trial.clone()).collect();
+    let kept: BTreeSet<String> = every.into_iter()
+        .filter(|t| selection.with.as_ref().is_none_or(|w| w.contains(t)) && !selection.without.contains(t)).collect();
+    map.engine_said(&anticipated(board, &kept, process_engine()));
+    map
 }
 
 impl fmt::Display for Map {
@@ -239,7 +262,14 @@ pub struct Simulation {
 }
 
 impl Simulation {
-    fn of(board: &Board, drawn: TeamMap) -> Simulation {
+    /// The Map of a Board replayed, with what the engine of the sign-in kept on this machine said of it.
+    pub(crate) fn replayed(board: &Board, drawn: &TeamMap) -> Simulation {
+        let mut simulation = Simulation::of(board, drawn);
+        engine_reads(&mut simulation, board, process_engine());
+        simulation
+    }
+
+    fn of(board: &Board, drawn: &TeamMap) -> Simulation {
         let of = |word: &str| drawn.choices.iter().filter(|c| c.replay.as_deref() == Some(word)).cloned().collect::<Vec<_>>();
         let places = drawn.choices.iter().filter_map(|c| {
             let first = c.subject.first()?;
@@ -486,7 +516,7 @@ static ENGINE: std::sync::Mutex<Option<Option<Engine>>> = std::sync::Mutex::new(
 /// at the first request, once for the process; a logout is not tried again.
 fn process_engine() -> Option<Engine> {
     let endpoint = crate::door(None).ok()?;
-    if !crate::kept_sign_in::held(&crate::kept_sign_in::SystemSignInKeychain, &endpoint, &crate::oauth::fixed_client_id(None)) {
+    if !crate::sign_in_here(&endpoint) {
         return None;
     }
     let mut engine = ENGINE.lock().unwrap_or_else(|p| p.into_inner());
@@ -509,6 +539,9 @@ fn process_engine() -> Option<Engine> {
 }
 
 fn trial_games(board: &Board, labels: Option<&BTreeSet<String>>) -> (Option<Games>, Option<String>) {
+    if board.unknown_verdicts(labels) {
+        return (None, Some("Trial verdicts unknown. Run the tests again before asking for advice.".to_owned()));
+    }
     let passages = board.passages();
     let mut verdicts = BTreeMap::new();
     let rows: Vec<_> = passages.iter().filter_map(|p| {
@@ -701,7 +734,9 @@ mod engine_asked {
                 let label = format!("trial {n}");
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     board.trial(&label, || {
-                        let _: u32 = use_idea(double).impact(n as u32);
+                        for _ in 0..3 {
+                            let _: u32 = use_idea(double).impact(n as u32);
+                        }
                         assert!(broken != Some(n), "broken");
                     })
                 }));
@@ -732,8 +767,8 @@ mod engine_asked {
             asked.lock().unwrap().push(req.clone());
             let other = refs.iter().find(|r| **r != req["present"].as_str().unwrap()).copied().unwrap_or(refs[0]);
             let trial = games.iter().find(|g| g["ref"] == other).unwrap();
-            let win = trial["steps"].as_array().unwrap().iter().position(|s| s["won"] == true);
-            let mut answer = json!({"word":"analogue","game":other,"at":0,"won":win.is_some()});
+            let win = trial["steps"].as_array().unwrap().iter().skip(2).position(|s| s["won"] == true);
+            let mut answer = json!({"word":"analogue","game":other,"at":2,"won":win.is_some()});
             if let Some(i) = win { answer["in"] = json!(i + 1); }
             Ok(json!({"anticipation": answer,
                       "simulation": {"episodes": 1, "lesson": 1, "proposals": [{"moves": [0], "seen": false, "won": false}]}}))
@@ -741,7 +776,7 @@ mod engine_asked {
     }
 
     fn simulated(board: &Board, engine: Option<Engine>) -> Simulation {
-        let mut simulation = Simulation::of(board, board.draw());
+        let mut simulation = Simulation::of(board, &board.draw());
         engine_reads(&mut simulation, board, engine);
         simulation
     }

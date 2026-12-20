@@ -4,6 +4,9 @@
 /** Each trial's verdict, by its label, for each session: won when it ended without an error. */
 export const verdicts = new WeakMap<object, Map<string, boolean>>();
 
+/** The trials of a run read back whose verdict is not known: never counted as won. */
+export const unknown = new WeakMap<object, Set<string>>();
+
 /** What the engine said, in the names known here, for each Simulation or Map drawn: printed with it. */
 export const engineSaid = new WeakMap<object, string[]>();
 

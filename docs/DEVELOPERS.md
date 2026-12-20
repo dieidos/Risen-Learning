@@ -11,9 +11,9 @@ The Blackboard keeps a **Map** of the calls your tests observed. Save this basel
 Use `map.simulate()` to compare runs or `map.anticipate()` to preview a change without saving it.
 
 In Shop, an agent rewrites `export()` to read orders directly. It skips `orders(user)`, the function that limits each customer to their own orders.
-The tests still pass. With the Python package installed, run `risen-learning map simulate` to see what changed.
+The tests still pass. Run `risen-learning map simulate` to see what changed.
 
-Node’s Shop example uses the native API without Python. The separate `map` command delegates to Python. If the package is missing, Node reports `MAP_NEEDS_PYTHON` and exits with code 3 before simulation. A stale index can also cause code 3 during simulation. Check the message before retrying.
+The command comes with the package of your language: Python, Node.js or Rust. Exit code 3 means the code could not be read. The message says why.
 
 > `contradiction: 2, to correct`
 >
@@ -48,7 +48,7 @@ risen-learning hello accounts --handoff agent-b
 ```
 
 Run B again. Expect one open question, no duplicate and no change to the account.
-Try the [TypeScript and Rust commands](#pass-an-open-question-from-agent-a-to-agent-b) or [compare the two Shop runs](../README.md#run-the-two-roles-separately).
+Try the [TypeScript and Rust commands](#pass-an-open-question-from-agent-a-to-agent-b) or [compare the two Shop runs](../README.md#four-hello-worlds).
 
 ## In your code: eight words
 
@@ -271,7 +271,7 @@ All three report the same two new items. Here’s an excerpt from a project name
 - TypeScript · `useChoice()`
 - Rust · `use_choice(())`
 
-**Ask and continue.** If the team has already approved the action, no question opens. A refusal raises `ChoiceRefused` (Rust returns `Err(ChoiceRefused)`). The SDK checks the committed Map and the latest outbox. Commit the Map with `risen-learning map --save` to keep a refusal across runs. Silence from the approval service does not count as a refusal.
+**Ask and continue.** If this question has already been approved, the call runs. A refusal raises `ChoiceRefused` (Rust returns `Err(ChoiceRefused)`). The SDK checks the committed Map and the latest outbox. Commit the Map with `risen-learning map --save` to keep a refusal across runs. Silence from the approval service does not count as a refusal. In TypeScript, the first call after 30 seconds still follows the earlier answer while the SDK asks again.
 
 - Python · `use_choice("…")`
 - TypeScript · `useChoice("…")`
@@ -669,9 +669,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      # the code indexer comes from npm
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
       # Add project dependencies
       # before running the tests.
       - run: pip install risen-learning
@@ -693,12 +690,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      # Python provides the Map CLI.
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: >-
-          npm ci &&
-          pip install risen-learning
+      - run: npm ci
       # each run under useMap() is kept
       # in .risen-learning/
       - run: npm test
@@ -708,7 +700,7 @@ jobs:
           map simulate
 ```
 
-The `risen-learning` command comes with the Python package: the job installs Python too. In your tests, call
+Add `risen-learning` to your development dependencies: `npx` then runs the command of that version. In your tests, call
 `useMap()` once, at the top of the test file or of a setup file your runner loads first; the run is kept in
 `.risen-learning/` when the process exits.
 
@@ -723,10 +715,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Python provides the Map CLI.
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install risen-learning
+      # reads your Rust code
+      - run: >-
+          rustup component add
+          rust-analyzer
+      - run: >-
+          cargo install
+          risen-learning
       # each run under use_map() is
       # kept in .risen-learning/
       - run: cargo test
@@ -746,20 +741,23 @@ access check is not seen. The instrumented build writes `*.profraw` files: add t
 ```bash
 # Python 3.12+
 pip install risen-learning
-# Node 20+: the library
+# Node 20+
 npm i risen-learning
-# Rust 1.89+: the library
+# Rust 1.89+: the library,
+# then the command
 cargo add risen-learning
+cargo install risen-learning \
+  --features secure-store
 ```
 
 If no prebuilt package is available, pip may try to compile the SDK with Rust.
 To require a prebuilt package, use `python -m pip install --only-binary=risen-learning risen-learning`.
 
-The Python package provides `risen-learning map`. It also reads TypeScript and Rust projects. The Python and npm packages include the compiled core.
+Each package provides `risen-learning map`. The Python and npm packages include the compiled core. [What each one needs to read your code](#at-the-terminal-one-command)
 
 ### When to sign in
 
-No account to map your code or gate your CI. Sign in, with Google or Microsoft, to share approvals with your team, to have a silo proven, or to keep signed results. [Sign in](../README.md#sign-in)
+No account to map your code or gate your CI. Sign in, with Google or Microsoft, to ask your team for an approval, to have a silo proven, or to keep signed results. [Sign in](../README.md#sign-in)
 
 Without a secure store, `Client.login()` keeps your session in memory. Personal trails still require a secure store.
 
@@ -830,12 +828,17 @@ Recorded human decisions apply to a specific caller. A new caller needs approval
 
 ## At the terminal: one command
 
-No account, and nothing of your code runs (the indexers come from npm with `npx`; Rust takes `rust-analyzer`).
-`risen-learning map` is the Python package's command, and reads every code root of a project, in any language; from
-TypeScript, `npx risen-learning map` calls it (without a Python that has it, it says so and exits with 3).
+No account needed. The command reads the code and never runs it. It comes with each package: `risen-learning` in Python and Rust, `npx risen-learning` in Node.js.
+
+| Your code | What reads it |
+|---|---|
+| Python | The Python package alone. From npm or Rust, an indexer that needs Node.js 20+. |
+| TypeScript, JavaScript | An indexer that needs Node.js 20+. |
+| Rust | `rust-analyzer`: `rustup component add rust-analyzer`. |
+
+The first time, `map` downloads the Node.js indexers from npm and keeps them in your user folder. `rust-analyzer` may ask Cargo to download the project’s dependencies. If the project sets the address of a registry itself, `map` does not read it and gives you the command to run.
 
 ```bash
-pip install risen-learning
 # the Map, the doors the code proposes,
 # the simulation, the Choices
 risen-learning map path/to/your/project
@@ -1068,7 +1071,7 @@ team.save_outbox(false)?;
 
 Calls that require approval raise `Held` until a teammate other than the author approves them. In Rust, `impact` panics with the reason (`held: …`) before running the function.
 
-Use the dieidos plugin in your AI tool to post the Choices from the outbox. A teammate other than the author reviews each one. Once approval is sealed, retry the same call. If the Map is closed, the approval service is unavailable, or the reviewer declines or has yet to respond, the call stays on hold.
+Use the dieidos plugin in your AI tool to post the Choices from the outbox. A teammate other than the author reviews each one. Once approval is sealed, retry the same call. The SDK asks again after 30 seconds, so a withdrawal can take that long to apply. In TypeScript, call `await board.admit(fn)` first. If the Map is closed, the approval service is unavailable, or the reviewer declines or has yet to respond, the call stays on hold.
 
 Only external calls trigger an approval check. If another instrumented function in your code calls the protected function, it runs without a separate check.
 
@@ -1158,5 +1161,5 @@ See the [engine reference](ENGINE.md) for what leaves your machine, how to inter
 - `who=` is declared by your code, not authenticated.
 - In Rust, a function skipped by an agent is seen only in a build instrumented for coverage: `RUSTFLAGS="-C instrument-coverage" cargo test --features observe`.
 - Fingerprints are salted hashes, and the salt is committed with the Map: whoever reads the repository can test a guess against a fingerprint, so a value from a small set (a flag, a country code) is not hidden from them.
-- `risen-learning map` fetches its code indexers from npm with `npx` (Rust takes `rust-analyzer`): that step needs the network.
+- The first time, `risen-learning map` downloads the indexers it needs from npm: that step needs the network. Python code read by the Python package needs none.
 - The Hello Worlds do not demonstrate the code indexer (they write its index by hand), a teammate’s approval and what follows it, or the plugin carrying pending decisions to your AI tool.

@@ -274,7 +274,7 @@ impl Ledger {
         crate::map::point(&self.salt, &[self.idea(key), self.idea(about)])
     }
 
-    /// The points of the raised hands a Map knows: where their precedents are read, once per run.
+    /// The points of the raised hands a Map knows: where their precedents are read, and read again after 30 seconds.
     pub fn hand_points(&self, known: &crate::map::Facts) -> Vec<String> {
         let hands = known.marks.iter().filter(|(mark, _, _)| mark == "raised_hand");
         hands.map(|(_, idea, about)| crate::map::point(&self.salt, &[idea.clone(), about.clone()])).collect()

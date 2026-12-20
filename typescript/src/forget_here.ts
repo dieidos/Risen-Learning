@@ -5,3 +5,6 @@
 export const forgetHere: { inMemory: (client: object) => void } = {
   inMemory: () => { throw new Error("forget_here: browser.ts is not loaded"); },
 };
+
+/** Moves at each `logout` and at each sign-in of another person: no yes read before serves after (`approvals.ts`). */
+export const signedIn = { changes: 0 };

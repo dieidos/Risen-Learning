@@ -49,14 +49,20 @@ impl Source {
             || package.is_some_and(|p| p["private"] != json!(true) && ["main", "module", "exports"].iter().any(|k| !p[*k].is_null()))
     }
 
-    /// From JSON: `{"prefix": "", "texts": {path: text}, "spans": {path: [[line, end], …]}, "held": [folder/, …]}`.
+    /// From JSON: `{"prefix": "", "texts": {path: text}, "spans": {path: [[line, end], …]}, "held": [folder/, …]}`. A
+    /// Python file without its spans has them read from its text.
     pub fn from_json(text: &str) -> Result<Source, Refused> {
         let v: Value = serde_json::from_str(text).map_err(|_| Refused::ContextMalformed)?;
         let read = || -> Option<Source> {
+            let texts: BTreeMap<String, String> = serde_json::from_value(v.get("texts")?.clone()).ok()?;
+            let mut spans = v.get("spans").map_or(Some(Spans::new()), |s| serde_json::from_value(s.clone()).ok())?;
+            for (file, text) in texts.iter().filter(|(file, _)| file.ends_with(".py")) {
+                spans.entry(file.clone()).or_insert_with(|| crate::python_spans::python_spans(text));
+            }
             Some(Source {
                 prefix: v.get("prefix").map_or(Some(""), Value::as_str)?.to_owned(),
-                texts: serde_json::from_value(v.get("texts")?.clone()).ok()?,
-                spans: v.get("spans").map_or(Some(Spans::new()), |s| serde_json::from_value(s.clone()).ok())?,
+                texts,
+                spans,
                 held: v.get("held").map_or(Some(Vec::new()), |h| serde_json::from_value(h.clone()).ok())?,
             })
         };

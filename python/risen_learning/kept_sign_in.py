@@ -183,6 +183,11 @@ def save(endpoint: str, tokens: Tokens) -> bool:
 
 def erase(endpoint: str, client_id: str) -> bool:
     """Erase the kept sign-in; True if there was one."""
+    return erased_now(endpoint, client_id) is True
+
+
+def erased_now(endpoint: str, client_id: str) -> bool | None:
+    """`erase`, and None when the secure store refused: the sign-in may still be there."""
     k = _keyring()
     if k is None:
         return False
@@ -191,9 +196,9 @@ def erase(endpoint: str, client_id: str) -> bool:
         if not k.get_password(service(name), name):
             return False
         k.delete_password(service(name), name)
+        return None if k.get_password(service(name), name) else True
     except Exception:  # noqa: BLE001
-        return False
-    return True
+        return None
 
 
 #: How long a renewal waits for another process's: past it, the entry is read once more and the
@@ -212,7 +217,7 @@ def _renewal_lock(endpoint: str, client_id: str):
 
     folder = held_lanes.root()
     try:
-        folder.mkdir(parents=True, exist_ok=True)  # a sign-in may come before any held path, with the same rights
+        held_lanes.own_folder(folder)  # a sign-in may come before any held path, with the same rights
     except OSError:  # N1: a folder that cannot be made is no lock, never a refusal
         yield False
         return

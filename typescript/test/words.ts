@@ -8,7 +8,7 @@ import { basename, join } from "node:path";
 import { Board, ChoiceRefused, Held, useChoice, useIdea, useMap } from "../src/index.js";
 import { Client, door as doorOf, keptClient } from "../src/client.js";
 import { CONFIG_ENV } from "../src/post.js";
-import { desktop, servePost } from "./standin-post.js";
+import { desktop, post, servePost } from "./standin-post.js";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { account } from "../src/kept_sign_in.js";
@@ -214,13 +214,13 @@ async function main() {
       };
       try {
         process.env[CONFIG_ENV] = desktop({ state: "open", url: `${p.url}/sdk/v1/` });
-        const asked: string[] = [];
-        const fetch1 = globalThis.fetch;
-        globalThis.fetch = ((url: any, init?: any) => { if (String(url).startsWith(d.url)) asked.push(String(url)); return fetch1(url, init); }) as typeof fetch;
-        let withPost: Client | null;
-        try { withPost = await keptClient(held("a0").chain, d.url); } finally { globalThis.fetch = fetch1; }
-        check("C9: with a post here, no kept door: the post keeps the sign-in, the door is not asked",
-          withPost === null && asked.length === 0);
+        const before = held("a0");
+        check("C9: with a post here that keeps none, no kept door: never the secure store's", (await keptClient(before.chain, d.url)) === null
+          && JSON.parse(before.m.get(account(d.url, fixedClientId()))!).access === "a0");
+        const atPost = `h.${Buffer.from(JSON.stringify({ client_id: fixedClientId() })).toString("base64url")}.s`;
+        post.items.set("token", { access_token: atPost, refresh_token: "r0", expires_at: 4102444800 });
+        check("C9: the sign-in the post keeps is the kept door's", (await keptClient(before.chain, d.url))?.token === atPost);
+        post.items.delete("token");
         process.env[CONFIG_ENV] = join(tmpdir(), "risen-learning-tests-no-post", "desktop.json");
         const { m, chain } = held("a0");
         const found = await keptClient(chain, d.url);
@@ -275,7 +275,7 @@ async function main() {
       pShip({ id: 3 });
     });
     await b1.admit();
-    check("the precedents are read once", same(yes.asked, [hand.point]));
+    check("the precedents are read at the opening, then at each admit()", same(yes.asked, [hand.point, hand.point]));
     const no = door({ [hand.point]: { 6: { open: false } } });
     const b2 = new Board("t", { root, door: no });
     await b2.admit();

@@ -151,7 +151,7 @@ GAME_KEYS = {"type", "context", "moves", "present", "games"}
 
 class Games(Engine):
     """The door's `game` lane, checking each request as `personal_game.checked` does (its closed list, its bounds),
-    answering as the engine does: the engine's analogue (a kept game, at its first step) and one the engine proposal; `graph` as
+    answering as the engine does: the engine's analogue (a kept game, after a full window) and one proposal; `graph` as
     before."""
 
     def __init__(self):
@@ -177,8 +177,8 @@ class Games(Engine):
         self.games.append(req)
         other = next(r for r in refs if r != req["present"])
         trial = next(g for g in games if g["ref"] == other)
-        win = next((i for i, step in enumerate(trial["steps"], 1) if step["won"]), None)
-        anticipation = {"word": "analogue", "game": other, "at": 0, "won": win is not None}
+        win = next((i for i, step in enumerate(trial["steps"][2:], 1) if step["won"]), None)
+        anticipation = {"word": "analogue", "game": other, "at": 2, "won": win is not None}
         if win:
             anticipation["in"] = win
         return {"anticipation": anticipation,
@@ -190,12 +190,12 @@ def three_trials(tmp_path):
     total = use_idea(shop(tmp_path).total)
     with Board("shop-team", root=tmp_path) as board:
         with board.trial("two lines"):
-            total([1, 2])
+            [total([1, 2]) for _ in range(3)]
         with pytest.raises(ZeroDivisionError), board.trial("a broken line"):
-            total([3])
+            [total([3]) for _ in range(3)]
             raise ZeroDivisionError
         with board.trial("one line"):
-            total([4])
+            [total([4]) for _ in range(3)]
     return board
 
 

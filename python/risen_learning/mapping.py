@@ -33,8 +33,8 @@ silo** and the Map's word is wrong. A silo the engine did not answer for stays t
 at most: the others stay to look at, and it is said.
 
 **The engine, asked on its own**: with a sign-in kept on this machine, `map.simulate` asks the same
-proof itself, and presents the trials as games â€” each trial a game, each probed call a step (its move a number drawn
-for the request, its result's shape in ten numbers), won when the trial ended without an error â€” so that the engine says
+proof itself, and presents the trials as games — each trial a game, each probed call a step (its move a number drawn
+for the request, its result's shape in ten numbers), won when the trial ended without an error — so that the engine says
 which earlier trial the last one looks like, and proposes trials to play (named here, never played). At most one
 request of each kind, within `ENGINE_WAIT`; past the engine's bounds nothing is sent, and it is said. What the engine
 says is to look at: `.code` does not change unless `prove(client)` was asked by hand. `map.anticipate()` presents the
@@ -47,11 +47,10 @@ import atexit
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import time
 
-from . import map_files
+from . import map_files, probe
 from .ideas import _open, _session, _trial
 from .transport import within_due
 
@@ -69,11 +68,7 @@ _opened: "list" = []  # the Board `use_map()` opened itself, closed at the end o
 
 def _root(start: "str | os.PathLike" = ".") -> pathlib.Path:
     """The root of the git repository around `start`, else `start` itself."""
-    try:
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True,
-                             timeout=30, check=False).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        top = ""
+    top = (probe._core().git(["rev-parse", "--show-toplevel"], start) or b"").decode("utf-8", "replace").strip()
     return pathlib.Path(top or start).resolve()
 
 
@@ -103,19 +98,24 @@ class _KeptDoor:
     a run that asks nothing of the door sends nothing. Without it (none kept any more, refused, no network), each
     request fails: a raised hand is Silence, a held function stays held."""
 
-    _TRIED = object()  # tried, and nothing: kept for the Board's life, never tried again at each point
+    _TRIED = object()  # tried, and no sign-in: kept for the Board's life, never tried again at each point
+    _AGAIN_S = 30.0  # tried, and no answer: not tried again at each point either, only once this time has passed
 
     def __init__(self):
-        self._client = None
+        self._client = self._failed_at = None
 
     def request(self, req: dict) -> dict:
         from .client import RisenLearningError, _kept_client
 
+        if self._failed_at is not None and time.monotonic() - self._failed_at >= self._AGAIN_S:
+            self._client = self._failed_at = None
         if self._client is None:
             try:
                 self._client = _kept_client() or self._TRIED
-            except Exception:  # noqa: BLE001 â€” no network, a door that does not answer: nothing, for this Board
-                self._client = self._TRIED
+            except Exception:  # noqa: BLE001 — no network, a door that does not answer: nothing, for now
+                self._client, self._failed_at = self._TRIED, time.monotonic()
+        if self._failed_at is not None:
+            raise RisenLearningError("TRANSPORT", "the sign-in kept on this machine could not be used: the service did not answer")
         if self._client is self._TRIED:
             raise RisenLearningError("NO_KEPT_SIGN_IN", "no sign-in kept on this machine: risen-learning login")
         try:
@@ -178,7 +178,7 @@ class Map:
         return Simulation(self._board, self._drawn())
 
     def anticipate(self, *, only=None, without=None):
-        """The Map of some trials only â€” trial labels, or probed functions standing for the trials they ran in.
+        """The Map of some trials only — trial labels, or probed functions standing for the trials they ran in.
         Would it give the same without this piece? Nothing is written, and nothing is taken out of the code."""
         if only is None and without is None:
             raise TypeError("anticipate: only= or without=")
@@ -235,7 +235,7 @@ class Simulation:
         3, the code could not be read, so nothing is said. A silo not proven closes nothing."""
         if self.unread:
             return 3
-        # a proven silo, the agent takes it out alone (160) â€” when the proof was asked by hand: the engine asked on its
+        # a proven silo, the agent takes it out alone (160) — when the proof was asked by hand: the engine asked on its
         # own never changes what the code means, and never fails a green run
         if self.duplicate or self.contradiction or (self.proven and self._asked):
             return 1
@@ -329,8 +329,6 @@ def _corrected(board, found: list, trials: bool, accepted: list[str]) -> "list[s
 # ------------------------------------------------------------------------------------- the engine proves the silos
 
 def silo_requests(facts: dict, unreached: list) -> "tuple[list[dict], list[dict]]":
-    from . import probe
-
     pairs = json.loads(probe._core().prepare("graph", json.dumps([facts, unreached])))
     return [req for req, _ in pairs], [dict(enumerate(order)) for _, order in pairs]
 
@@ -348,8 +346,6 @@ def prove_silos(client, facts: dict, silos: list) -> dict:
     if getattr(client, "context", None) != "personal":
         raise RisenLearningError("NOT_HELD", "a call graph is presented by its own developer, on their own space")
     requests, numberings = silo_requests(facts, list(head))
-    from . import probe
-
     req, order = (requests[0], list(numberings[0].values())) if requests else (None, [])
     got = client.request(req) if req else None
     data = [req, order, got, list(head.items()), out["to_look_at"]]
@@ -380,7 +376,7 @@ def _engine_client():
             _ENGINE = _kept_client() or False
             if _ENGINE:
                 _ENGINE.context = "personal"  # the Map's requests are the developer's own; this Client serves them alone
-        except Exception:  # noqa: BLE001 â€” no network, a door that does not answer: none, for this process
+        except Exception:  # noqa: BLE001 — no network, a door that does not answer: none, for this process
             _ENGINE = False
     return _ENGINE or None
 
@@ -399,7 +395,7 @@ def _within(work, wait: float):
         transport.DUE.at = due
         try:
             box.append(work())
-        except Exception:  # noqa: BLE001 â€” Silence: the local Map is what is said
+        except Exception:  # noqa: BLE001 — Silence: the local Map is what is said
             pass
 
     t = threading.Thread(target=run, name="risen-learning-request", daemon=True)
@@ -440,8 +436,6 @@ def _engine_reads(simulation) -> None:
 
 
 def _trial_games(board, labels=None):
-    from . import probe
-
     passages = [p for p in board.passages() if p.get("trial") is not None]
     rows = [(p["trial"], p["idea"], p.get("output_shape") or "") for p in passages
             if labels is None or p["trial"] in labels]
@@ -453,8 +447,6 @@ def _trial_games(board, labels=None):
 
 
 def _games_said(board, got, by_ref: dict, by_number: list, request=None) -> "list[str]":
-    from . import probe
-
     data = [got, by_ref, [board.name(t) for t in by_number], request]
     return json.loads(probe._core().reply("game", json.dumps(data)) or "[]")
 

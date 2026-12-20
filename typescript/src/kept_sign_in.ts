@@ -12,10 +12,11 @@
 // - One entry per door (`endpoint`) and per public client (`clientId`): a sign-in never serves another door.
 // - With a post on this computer nothing changes: the post keeps the sign-in, never the secure store.
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, mkdirSync, openSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, openSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { ownFolder } from "./own_folder.js";
 import { doorOrigin, LoginError, refusedByTheDoor, type Meta, type Tokens } from "./oauth.js";
 
 export const SIGN_IN_SERVICE = "risen-learning";
@@ -167,13 +168,18 @@ export function held(chain: SignInKeychain | null, endpoint: string, clientId: s
 
 /** Erase the kept sign-in; true if there was one. */
 export function erase(chain: SignInKeychain | null, endpoint: string, clientId: string): boolean {
+  return erasedNow(chain, endpoint, clientId) === true;
+}
+
+/** `erase`, and null when the secure store refused: the sign-in may still be there. */
+export function erasedNow(chain: SignInKeychain | null, endpoint: string, clientId: string): boolean | null {
   if (!chain) return false;
   try {
     const a = account(endpoint, clientId);
     if (!chain.get(a)) return false;
-    return chain.delete(a);
+    return chain.delete(a) && !chain.get(a) ? true : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -204,10 +210,10 @@ function takeAwayIfDead(lock: string): void {
 }
 
 /** The lock taken, or not past the wait; the function given back lets it go. */
-async function renewalLockTaken(endpoint: string, clientId: string): Promise<() => void> {
+export async function renewalLockTaken(endpoint: string, clientId: string): Promise<() => void> {
   const lock = renewalLockPath(endpoint, clientId);
   try {
-    mkdirSync(join(lock, ".."), { recursive: true }); // a sign-in may come before any held path
+    ownFolder(dirname(lock)); // a sign-in may come before any held path
   } catch {
     return () => {}; // N1: a folder that cannot be made is no lock, never a refusal
   }

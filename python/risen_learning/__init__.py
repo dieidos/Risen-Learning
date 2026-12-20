@@ -48,4 +48,4 @@ __all__ = [
     "Client", "Lane", "Store", "Reading", "WhatIf", "Transmission", "RisenLearningError", "DEFAULT_ENDPOINT", "TOOLS",
     "Traces",
 ]
-__version__ = "0.1.2"
+__version__ = "0.1.3"

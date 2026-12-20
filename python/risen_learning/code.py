@@ -223,7 +223,7 @@ def doors(ledger, folder) -> "list[str]":
 
 
 def _spans(text: str) -> "list[list[int]]":
-    """Each function's first and last line, from 0: what scip-python does not give."""
+    """Each function's first and last line, from 0: what the index does not always give."""
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):

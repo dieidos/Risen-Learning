@@ -22,8 +22,9 @@
 //! **The raised hand gives nothing back**: with a precedent that says yes, the code goes on and no
 //! Choice opens; with none (Silence), a Choice opens and the code goes on; with a precedent that says no, it is
 //! `Err(ChoiceRefused)`, with the source of the refusal, for the function to stop with `?`. The precedents are read
-//! once per Board, in memory only; without a network it is Silence, so nothing is refused wrongly. The
-//! words stay on this screen: the files and the Wall see only their fingerprint, unless a person lets them.
+//! again after 30 seconds, and kept in memory only; without a network it is Silence, so nothing is refused wrongly
+//!. The words stay on this screen: the files and the Wall see only their fingerprint, unless a person
+//! lets them.
 
 use std::fmt;
 

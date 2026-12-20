@@ -128,7 +128,7 @@ class Transport:
         self._id += 1
         msg, hdrs = self._post({"jsonrpc": "2.0", "id": self._id, "method": "initialize",
                                 "params": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
-                                           "clientInfo": {"name": "risen-learning-python", "version": "0.1.2"}}})
+                                           "clientInfo": {"name": "risen-learning-python", "version": "0.1.3"}}})
         if msg is None or "error" in msg:
             raise TransportError(f"the server refused the session: {msg}", "SESSION")
         self.session = hdrs.get("mcp-session-id")

@@ -20,9 +20,9 @@ from __future__ import annotations
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
+import tempfile
 
 from . import code as _code
 from . import map_files, probe
@@ -33,21 +33,16 @@ MANIFESTS = {"pyproject.toml": "python", "setup.py": "python", "package.json": "
 SUFFIXES = {"python": (".py",), "typescript": (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"), "rust": (".rs",)}
 #: Where npm, cargo and pip put what they download or build: left out even where git is not there to say it.
 FETCHED = {"node_modules", "target", "site-packages", "__pycache__"}
-#: The indexers, at the versions the README names.
-PYTHON, TYPESCRIPT = "@sourcegraph/scip-python@0.6.6", "@sourcegraph/scip-typescript@0.4.0"
-#: scip-python builds `new RegExp(path.sep)`: on Windows a lone `\`, which no RegExp accepts. This preload escapes it.
-PRELOAD = pathlib.Path(__file__).with_name("scip_python_windows.cjs")
+#: The indexer of TypeScript code, at the version the README names.
+TYPESCRIPT = "@sourcegraph/scip-typescript@0.4.0"
+#: Reads Python code, in Python.
+PYTHON = pathlib.Path(__file__).with_name("_python_index.py")
+#: The longest a folder's reading may take, in seconds.
+WAIT = 6 * 3600
 
 def _ignored(repo: pathlib.Path) -> "set[pathlib.Path]":
     """The folders git ignores in a repository: its downloaded dependencies, its builds. Empty without git."""
-    git = shutil.which("git")
-    if git is None:
-        return set()
-    try:
-        out = subprocess.run([git, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
-                             cwd=repo, capture_output=True, timeout=120, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        return set()
+    out = probe._core().git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], repo) or b""
     return {(repo / p.decode("utf-8", "replace")).resolve() for p in out.split(b"\0") if p.endswith(b"/")}
 
 
@@ -103,35 +98,43 @@ def survey(folder) -> "tuple[list[tuple[pathlib.Path, str]], list[tuple[pathlib.
     return sorted(chosen), sorted(left)
 
 
-def indexer(root: pathlib.Path, language: str) -> "tuple[list[str], dict | None]":
-    """The command that writes `index.scip` at a root, and the environment it needs (None: the current one)."""
-    npx = shutil.which("npx") or "npx"
+def indexer(root: pathlib.Path, language: str) -> "list[str]":
+    """The command a person types to write `index.scip` at a root by hand."""
     if language == "python":
-        env = None
-        if os.name == "nt":
-            env = dict(os.environ, NODE_OPTIONS=f"{os.environ.get('NODE_OPTIONS', '')} --require {PRELOAD}".strip())
-        return [npx, "-y", PYTHON, "index", ".", "--project-name", root.name], env
+        return ["risen-learning", "map", str(root)]
     if language == "typescript":
-        infer = [] if (root / "tsconfig.json").exists() else ["--infer-tsconfig"]
-        return [npx, "-y", TYPESCRIPT, "index", *infer], None
-    return [shutil.which("rust-analyzer") or "rust-analyzer", "scip", "."], None
+        return ["npx", "-y", TYPESCRIPT, "index", *([] if (root / "tsconfig.json").exists() else ["--infer-tsconfig"])]
+    return ["rust-analyzer", "scip", "."]
 
 
-def index(root: pathlib.Path, language: str, say) -> bool:
-    """Runs the indexer at a root. The indexer reads the code; it never runs it."""
-    command, env = indexer(root, language)
-    say(f"  indexing {root.name} ({language}) …")
+#: A variable that opens an account is not given to the reader, as in the core (`programs.rs`).
+ACCOUNT = ("TOKEN", "SECRET", "PASSW", "CREDENTIAL", "API_KEY", "APIKEY", "ACCESS_KEY", "PRIVATE_KEY")
+
+
+def _read_python(root: pathlib.Path) -> "str | None":
+    """Python code is read in Python, by a program started outside the folder: nothing of the folder is imported.
+    Returns why there is no index."""
+    if any(p.is_symlink() or (p.exists() and not p.is_file()) for p in (root / _code.INDEX, root / _code.SUM)):
+        return f"the code could not be read ({_code.INDEX} is not a file)"
+    kept = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "RISEN_", "DIEIDOS_"))
+            and not any(word in k.upper() for word in ACCOUNT)}
     try:
-        done = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, errors="replace")
-    except OSError as e:
-        say(f"  {root.name}: the indexer could not start ({e}); install it, or run: {' '.join(command)}")
-        return False
-    if done.returncode != 0 or not (root / _code.INDEX).exists():
-        said = [line.strip() for line in (done.stderr + done.stdout).splitlines() if line.strip()]
-        cause = [line for line in said if "error" in line.lower() or "failed" in line.lower()] or said or ["no index"]
-        missing = "os error 3" in cause[-1] or "No such file or directory" in cause[-1]
-        hint = "; a path its manifest names is not there (a path dependency or a workspace member)" if missing else ""
-        say(f"  {root.name}: the indexer failed ({cause[-1][:200]}{hint})")
+        done = subprocess.run([sys.executable, "-P", "-X", "utf8", "-W", "ignore", str(PYTHON), str(root)], cwd=tempfile.gettempdir(),
+                              env=kept, stdin=subprocess.DEVNULL, capture_output=True, timeout=WAIT, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"the code could not be read ({type(error).__name__})"
+    if done.returncode == 0:
+        return None
+    last = (done.stderr.decode("utf-8", "replace").strip().splitlines() or ["no index"])[-1]
+    return f"the code could not be read ({last[:200]})"
+
+
+def index(root: pathlib.Path, project: pathlib.Path, language: str, say) -> bool:
+    """Writes `index.scip` at a root of the project. The indexer reads the code; it never runs it."""
+    say(f"  indexing {root.name} ({language}) …")
+    why = _read_python(root) if language == "python" else probe._core().index_code(root, project, language)
+    if why is not None:
+        say(f"  {root.name}: {why}")
         return False
     _code.write_sum(root)  # the index is judged by what the files hold
     return True
@@ -249,14 +252,13 @@ def run(folder: str, *, do_index=True, accept=None, refuse=(), save=False, list_
     unread = []
     for root, lang in found:
         if isinstance(_code.source(root, [root]), str) and do_index:
-            index(root, lang, say)  # missing or older than the code: written first, nothing of the code runs
+            index(root, project, lang, say)  # missing or older than the code: written first, nothing of the code runs
         why = _code.source(root, [root])
         where = root.relative_to(project).as_posix() or "."
         say(f"  {where} ({lang}): " + (why.split(": ", 1)[1] if isinstance(why, str) else "read"))
         if isinstance(why, str):
             unread.append(root)
-            command = indexer(root, lang)[0]
-            say(f"    to index it: {pathlib.Path(command[0]).stem.lower()} {' '.join(command[1:])}")
+            say(f"    to index it: {' '.join(indexer(root, lang))}")
     paths = [root for root, _ in found]
     doors_file = project / ".risen-learning" / _code.DOORS
     doors, known = answered(doors_file)

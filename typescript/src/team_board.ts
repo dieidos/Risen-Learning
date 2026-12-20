@@ -1,13 +1,13 @@
-// The project Board keeps the shared Map, open questions and previous decisions.
-import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { Approvals } from "./approvals.js";
 import { prefix, readCode, readDoors } from "./code.js";
 import { core, Held, ideaOf, isThenable, Session, type Frame, type SessionOptions } from "./ideas.js";
 import { NATURE_SAYS, PLAIN, TeamMap, Thread, type Depth, type Trials, type TrialsOf } from "./team_map.js";
-import { alone, around, boardSalt, checkSalt, decided, forWhom, ignoreLocal, LAST_RUN, local, plainEntry, put, read, readPoint, savedMap, STALE, writeMap } from "./board_parts.js";
+import { alone, around, boardSalt, checkSalt, forWhom, ignoreLocal, LAST_RUN, local, plainEntry, put, read, savedMap, STALE, writeMap } from "./board_parts.js";
 export { ignoreLocal, judge, LAST_RUN } from "./board_parts.js";
 import { observer } from "./observer.js";
+import { git } from "./programs.js";
 import { won } from "./trial_verdicts.js";
 
 // Compare changes against the committed Map. A new call still needs review.
@@ -44,12 +44,10 @@ export class Board extends Session {
   private readonly revision: string | undefined;
 
   private readonly door: ((req: any) => Promise<any>) | undefined;
-  /** point → undefined when open, the reason when held: for this Board's life. */
-  private readonly admitted = new Map<string, string | undefined>();
-  /** point → "yes" or "no": the raised hands a person decided, read once (`await board.admit()`), in memory only. */
-  private precedents: Map<string, "yes" | "no"> | undefined;
-  /** The precedents' read, started when the Board opens (B.2): `admit()` waits for it. */
-  private reading: Promise<void> | undefined;
+  /** point → why a held call was not let in, as last read (`await board.admit(fn)`): said, never served. */
+  private readonly held = new Map<string, string | undefined>();
+  /** What a person decided, read at the door, in memory only. */
+  private readonly approvals: Approvals;
   /** The code's functions, by token, once its index is read; and what could not be read. */
   private codeNames: Map<string, string> | undefined;
   unread: string[] = [];
@@ -65,6 +63,7 @@ export class Board extends Session {
     this.dir = dir, this.salt = salt;
     const door = options.door;
     this.door = door === undefined ? undefined : typeof door === "function" ? door : (req) => door.request(req);
+    this.approvals = new Approvals(this.door);
     const code = options.code ?? options.root ?? ".";
     this.codeRoots = (Array.isArray(code) ? code : [code]).map((c) => resolve(c) + sep);
     // Node reports loaded modules by their real path, e.g. /private/var under macOS.
@@ -79,12 +78,12 @@ export class Board extends Session {
     checkSalt(this.ledger, this.known), this.checkLines(refused);
     // B.2: the precedents are read when the Board opens, as in Python; a call cannot wait on the network, so
     // a raised hand met before the door answers is Silence, and `await board.admit()` waits for the read
-    if (this.door !== undefined) void this.readPrecedents();
+    if (this.door !== undefined) void this.approvals.readHands(() => this.handPoints());
   }
 
-  /** the committed Map's lines (`map.aimer`) are what its facts say, and every one is Dieidos. A file touched by
-   *  hand is refused by its name: `FILE_REFUSED`, the Language's refusal, or `MAP_LINES_EDITED`. */
-  private checkLines(refused: string | null): void {
+  /** @internal R21: the committed Map's lines (`map.aimer`) are what its facts say, and every one is Dieidos. A file
+   *  touched by hand is refused by its name: `FILE_REFUSED`, the Language's refusal, or `MAP_LINES_EDITED`. */
+  protected checkLines(refused: string | null): void {
     const lines = join(this.dir, "map.aimer");
     if (refused === "MAP_LINES_EDITED") throw new Error(`${lines}: ${STALE}: ${refused}`);
     if (refused) throw new Error(`${lines}: ${refused}`);
@@ -136,6 +135,10 @@ export class Board extends Session {
     return path;
   }
 
+  /** @internal The last run, read back under this Map's salt (`risen-learning map`). */
+  openRun(text: string): void { Object.assign(this, { ledger: core().Ledger.fromJson(this.salt, text) }); }
+  /** @internal How many functions the code read holds. */
+  get functions(): number { return this.codeNames?.size ?? 0; }
   /** @internal Where an Idea or a function lies in the code, when its index was read. */
   codeKey(token: string): string | undefined {
     return this.codeNames?.get(token);
@@ -190,9 +193,9 @@ export class Board extends Session {
       const out = new Set<string>();
       for (const item of Array.isArray(what) ? what : [what]) {
         const passages = this.passages();
-        // a string: a trial's label, or a probed function's name standing for the trials it ran in, as in Python and Rust
+        // a string: a trial's label, or a probed function's name or key standing for the trials it ran in, as in Python and Rust
         const ran = typeof item === "string"
-          ? passages.filter((p) => this.name(p.idea) === item)
+          ? passages.filter((p) => this.name(p.idea) === item || p.idea === this.idea(item))
           : passages.filter((p) => p.idea === this.idea(ideaOf(item).key));
         if (typeof item === "string" && (!ran.length || passages.some((p) => p.trial === item))) out.add(item);
         for (const p of ran) if (p.trial !== undefined) out.add(p.trial);
@@ -234,12 +237,8 @@ export class Board extends Session {
     this.readTheCode();
     if (at !== undefined) {
       if (at.startsWith("-")) throw new Error(`no Map committed at ${at}`);
-      let facts: string;
-      try {
-        facts = execFileSync("git", ["show", `${at}:./map.json`], { cwd: this.dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
-      } catch {
-        throw new Error(`no Map committed at ${at}`);
-      }
+      const facts = git(["show", "--end-of-options", `${at}:./map.json`], this.dir);
+      if (facts === undefined) throw new Error(`no Map committed at ${at}`);
       return new TeamMap(this, JSON.parse(facts), core().lines(facts), [], depth, at);
     }
     if (options.focus !== undefined && depth === undefined) {
@@ -255,60 +254,48 @@ export class Board extends Session {
 
 
   /**
-   * Reads the team's door, ahead, once: what a person decided at the raised hands this Board knows (the committed Map's
+   * Reads the team's door, ahead: what a person decided at the raised hands this Board knows (the committed Map's
    * and the outbox's), and, for these held functions (`useChoice(fn)`), whether this Board's caller (`who`) is let in.
    * A call cannot wait on the network, so what is not read ahead is Silence for a raised hand, and held for a held
-   * function. The door answers `{"ideas": {"6": {"open": true}}, …}`: a held call runs only when every Idea returned
+   * function. A yes serves 30 seconds: past them, the same, until the next `await board.admit(fn)`. The door answers
+   * `{"ideas": {"6": {"open": true}}, …}`: a held call runs only when every Idea returned
    * is open; anything else holds it — no Idea, a closed one, an error, a silent door, a rate limit, no `who`.
    */
   async admit(...fns: Function[]): Promise<void> {
-    await this.readPrecedents();
+    await this.approvals.readHands(() => this.handPoints());
     for (const fn of fns) {
-      const key = ideaOf(fn).key;
-      const who = this.caller();
+      const idea = ideaOf(fn), who = this.caller();
       if (who === undefined) continue;
-      const point = this.ledger.callerPoint(key, who);
-      if (!this.admitted.has(point)) this.admitted.set(point, await readPoint(this.door, point));
+      const point = this.ledger.callerPoint(idea.key, who);
+      this.held.set(point, await this.approvals.reason(point, String(idea.goal), true));
     }
   }
 
   /** @internal The probe's hook for a held function called from the outside: held unless let in. */
-  override admitOutside(key: string, args: unknown[], frame: Frame): void {
-    this.admitNow(key, args, frame);
+  override admitOutside(key: string, args: unknown[], frame: Frame, goal?: Function): void {
+    this.admitNow(key, args, frame, goal);
   }
-
-  /** The decided points of the raised hands this Board knows, read once at the door. Silence on
-   *  anything else: no door, no network, nobody decided yet. */
-  private readPrecedents(): Promise<void> {
-    this.reading ??= this.readPrecedentsOnce();
-    return this.reading;
-  }
-
-  private async readPrecedentsOnce(): Promise<void> {
-    this.precedents = new Map();
-    if (this.door === undefined) return;
+  /** The points of the raised hands this Board knows: the committed Map's, this run's, the outbox's. */
+  private handPoints(): Set<string> {
     const points = new Set<string>(JSON.parse(this.ledger.handPoints(this.known)));
     try {
       for (const c of JSON.parse(local(this.dir, "outbox.json") ?? "[]")) if (c.choice.nature === "raised_hand") points.add(c.choice.point);
     } catch { /* an outbox touched by hand: its points are not read, and nothing is refused */ }
-    this.precedents = await decided(this.door, points);
+    return points;
   }
-
-  /** @internal What a person decided at a raised hand's point, as read when the Board opened (or `await board.admit()`). */
-  override precedent(point: string): "yes" | "no" | undefined {
-    return this.precedents?.get(point);
-  }
-
+  /** @internal What a person decided at a raised hand's point, as last read (the Board's opening, `await board.admit()`). */
+  override precedent(point: string): "yes" | "no" | undefined { return this.approvals.hand(point, () => this.handPoints()); }
   /** @internal Let a call from the outside run, or hold it: a cancelled passage, then `Held`. */
-  admitNow(key: string, args: unknown[], frame: any): void {
-    let reason: string | undefined;
+  admitNow(key: string, args: unknown[], frame: any, goal?: Function): void {
+    let reason: string;
     const who = this.caller();
     if (who === undefined) reason = "no caller (who) to read the door for";
     else {
       const point = this.ledger.callerPoint(key, who);
-      reason = this.admitted.has(point) ? this.admitted.get(point) : "not read ahead (await board.admit(fn))";
+      if (this.approvals.open(point, String(goal))) return;
+      reason = this.held.get(point) ?? (this.held.has(point) ? "read more than 30 seconds ago (await board.admit(fn))"
+        : "not read ahead (await board.admit(fn))");
     }
-    if (reason === undefined) return;
     const passage = this.enter(key, args, frame); // the « first caller » Choice opens from it
     this.leave(passage, "cancelled");
     throw new Held(`held: ${this.name(this.idea(key))} does not run${forWhom(who)}: ${reason}`);
@@ -358,8 +345,8 @@ export class Board extends Session {
       const before: any[] = JSON.parse(local(this.dir, "outbox.json") ?? "[]");
       const committed = new Set<string>(JSON.parse(this.ledger.handPoints(this.known)));
       const settled = (choice: any) => choice.nature === "raised_hand"
-        ? committed.has(choice.point) && this.precedents?.get(choice.point) !== undefined
-        : this.admitted.has(choice.point) && this.admitted.get(choice.point) === undefined;
+        ? committed.has(choice.point) && this.approvals.decided(choice.point)
+        : this.approvals.letIn(choice.point);
       const ids = new Set(out.map((e) => e.choice.id));
       return before.map(plainEntry).filter((e): e is NonNullable<typeof e> => e !== null && !ids.has(e.choice.id) && !settled(e.choice));
     } catch {

@@ -110,3 +110,17 @@ def test_the_wire_fails_by_its_name_as_in_typescript_and_rust(code):
     with pytest.raises(RisenLearningError) as e:
         c.read()
     assert e.value.code == code
+
+
+def test_one_wait_is_never_longer_than_a_minute_or_so(slept):
+    c = Client()
+    played = iter([RisenLearningError("TOO_FAST", "429: too many calls", 86400.0), ({"ok": True}, {})])
+
+    def once(*_):
+        said = next(played)
+        if isinstance(said, Exception):
+            raise said
+        return said
+
+    c._call_once = once
+    assert c._calling("write", {}) == ({"ok": True}, {}) and slept == [65.0]

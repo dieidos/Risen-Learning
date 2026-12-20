@@ -57,7 +57,7 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -81,6 +81,8 @@ struct Inner {
     words: Mutex<BTreeMap<String, String>>,
     /// Each trial's verdict, by its label: won when it ended without an error.
     verdicts: Mutex<BTreeMap<String, bool>>,
+    /// The trials of a run read back whose verdict is not known: never counted as won.
+    unknown: Mutex<std::collections::BTreeSet<String>>,
     board: Option<BoardState>,
 }
 
@@ -99,10 +101,8 @@ struct BoardState {
     observed: std::sync::atomic::AtomicBool,
     /// `Board::door` (the second level): the team's door, read for a held call and for the raised hands' precedents.
     door: Mutex<Option<Door>>,
-    /// point → None when open, the reason when held: for this Board's life.
-    admitted: Mutex<HashMap<String, Option<String>>>,
-    /// point → true for a yes, false for a no: the raised hands a person decided, read once, in memory only.
-    precedents: Mutex<Option<HashMap<String, bool>>>,
+    /// What a person decided, read at the door, in memory only.
+    approvals: crate::approvals::Approvals,
     /// Where the code is, and what its index says once read.
     roots: Mutex<Vec<PathBuf>>,
     code: Mutex<Option<crate::code::Read>>,
@@ -216,6 +216,7 @@ impl Session {
             names: Mutex::new(names),
             words: Mutex::default(),
             verdicts: Mutex::default(),
+            unknown: Mutex::default(),
             board,
         }))
     }
@@ -247,6 +248,9 @@ impl Session {
         match seen.or_else(written).or_else(probed).as_deref() {
             Some(key) => {
                 let path = key.split('@').next().unwrap_or(key);
+                if let Some((_, name)) = path.rsplit_once(':').filter(|_| !path.contains("::")) {
+                    return name.rsplit('.').next().unwrap_or(name).to_owned(); // `file.py:Class.method`
+                }
                 let mut segments: Vec<&str> = path.split("::").collect();
                 while segments.len() > 1 && segments.last().is_some_and(|s| s.starts_with('{')) {
                     segments.pop(); // a closure reads as the function it is written in
@@ -293,6 +297,12 @@ impl Session {
             && own.iter().all(|p| p.context.parent.is_some_and(|q| ids.contains(&q)) || p.state == risen_learning_core::State::Done)
     }
 
+    /// Whether the verdict of one of these trials was not kept with the run read back.
+    pub(crate) fn unknown_verdicts(&self, among: Option<&std::collections::BTreeSet<String>>) -> bool {
+        let unknown = self.0.unknown.lock().unwrap_or_else(|p| p.into_inner());
+        unknown.iter().any(|t| among.is_none_or(|kept| kept.contains(t)))
+    }
+
     /// What a token stands for, on this screen only.
     fn say(&self, about: &str, words: &str) {
         let token = self.idea(about);
@@ -309,13 +319,13 @@ impl Session {
         self.ledger().mark_point(key, about)
     }
 
-    /// What a person decided at a raised hand's point: `Some(true)` a yes, `Some(false)` a no, `None` Silence. Read
-    /// once at the team's door, the first time a hand is raised in this Board; none without a door.
+    /// What a person decided at a raised hand's point: `Some(true)` a yes, `Some(false)` a no, `None` Silence. Read at
+    /// the team's door the first time a hand is raised in this Board, again after 30 seconds; none
+    /// without a door.
     pub(crate) fn precedent(&self, point: &str) -> Option<bool> {
         let state = self.0.board.as_ref()?;
         let door = state.door.lock().unwrap_or_else(|p| p.into_inner()).clone()?;
-        let mut read = state.precedents.lock().unwrap_or_else(|p| p.into_inner());
-        if read.is_none() {
+        state.approvals.hand(&door, point, || {
             let known = state.known.lock().unwrap_or_else(|p| p.into_inner()).clone();
             let known = known.as_deref().map(Facts::from_json).and_then(Result::ok).unwrap_or_default();
             let mut points: std::collections::BTreeSet<String> = self.ledger().hand_points(&known).into_iter().collect();
@@ -323,20 +333,8 @@ impl Session {
             // an outbox touched by hand: its points are not read, and nothing is refused
             let posted: Vec<serde_json::Value> = posted.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             points.extend(posted.iter().filter(|c| c["choice"]["nature"] == "raised_hand").filter_map(|c| c["choice"]["point"].as_str().map(str::to_owned)));
-            let mut decided = HashMap::new();
-            for point in points {
-                let Ok(answer) = door(&serde_json::json!({"type": "read", "point": point})) else { continue };
-                let Some(ideas) = answer.get("ideas").and_then(|i| i.as_object()).filter(|i| !i.is_empty()) else { continue };
-                let open: Vec<Option<bool>> = ideas.values().map(|v| v.get("open").and_then(serde_json::Value::as_bool)).collect();
-                if open.contains(&Some(false)) {
-                    decided.insert(point, false);
-                } else if open.iter().all(|o| *o == Some(true)) {
-                    decided.insert(point, true);
-                }
-            }
-            *read = Some(decided);
-        }
-        read.as_ref()?.get(point).copied()
+            points
+        })
     }
 
 
@@ -587,7 +585,7 @@ fn closed(session: &Session) -> Option<String> {
 
 /// None when a held call from the outside may run; why it is held otherwise. The door answers
 /// `{"ideas": {"6": {"open": true}}, …}`; the call runs only when every Idea returned is open, and anything else holds
-/// it: no Board, no door, no Idea, a closed one, an error, no `who`. Each point is read once per Board.
+/// it: no Board, no door, no Idea, a closed one, an error, no `who`. A yes is read again after 30 seconds.
 fn admission(session: &Session, key: &str) -> Option<String> {
     if let Some(reason) = closed(session) {
         return Some(reason);
@@ -602,29 +600,7 @@ fn admission(session: &Session, key: &str) -> Option<String> {
 fn reading(session: &Session, point: impl FnOnce() -> String) -> Option<String> {
     let state = session.0.board.as_ref()?;
     let door = state.door.lock().unwrap_or_else(|p| p.into_inner()).clone()?;
-    let point = point();
-    if let Some(known) = state.admitted.lock().unwrap_or_else(|p| p.into_inner()).get(&point) {
-        return known.clone();
-    }
-    let said = match door(&serde_json::json!({"type": "read", "point": point})) {
-        Err(why) => Some(format!("the approval service did not answer ({why})")),
-        Ok(answer) => match answer.get("ideas").and_then(|i| i.as_object()) {
-            Some(ideas) if !ideas.is_empty() => {
-                let mut closed: Vec<&String> =
-                    ideas.iter().filter(|(_, v)| v.get("open") != Some(&serde_json::Value::Bool(true))).map(|(i, _)| i).collect();
-                closed.sort();
-                if closed.is_empty() {
-                    None
-                } else {
-                    Some(format!("not open under Idea {}", closed.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")))
-                }
-            }
-            _ => Some("nobody has let this caller in yet".to_owned()),
-        },
-    };
-    // the door ran without the lock: a door may itself call the Board
-    state.admitted.lock().unwrap_or_else(|p| p.into_inner()).insert(point, said.clone());
-    said
+    state.approvals.reason(&door, &point())
 }
 
 /// An entry of an earlier outbox, made again from the fields expected alone, its words in the plain form:
@@ -707,11 +683,18 @@ pub struct TeamMap {
     /// Down to each function: the names of those nothing reaches.
     pub unreached: Vec<String>,
     says: String,
+    /// Where the Map itself ends in `says`: after it, what the engine said, then what is new.
+    end: usize,
     /// Where the lines of what is new begin in `says`: what the engine said goes before them.
     tail: usize,
 }
 
 impl TeamMap {
+    /// What comes after the Map itself: what the engine said, then what is new.
+    pub(crate) fn after(&self) -> &str {
+        &self.says[self.end..]
+    }
+
     /// What the engine said, put before what is new.
     pub(crate) fn engine_said(&mut self, lines: &[String]) {
         if !lines.is_empty() {
@@ -756,20 +739,20 @@ impl std::ops::Deref for Board {
 /// Windows the folder's rights apply.
 const SALT_BYTES: u64 = 1024;
 /// What to do about a `map.aimer` behind `map.json`, the same words in the three languages.
-const STALE: &str = "map.aimer does not match map.json: one changed without the other, after a merge or an edit. Review map.json, then run `risen-learning map --save`";
+pub(crate) const STALE: &str = "map.aimer does not match map.json: one changed without the other, after a merge or an edit. Review map.json, then run `risen-learning map --save`";
 /// What to do about a saved Map that lost `map.json` or its salt, the same words in the three languages.
-const LOST: &str = "missing from the saved Map. Restore from git, from the same commit as the other files. To start a new Map instead, first move the whole .risen-learning folder out of the project: it is your backup";
+pub(crate) const LOST: &str = "missing from the saved Map. Restore from git, from the same commit as the other files. To start a new Map instead, first move the whole .risen-learning folder out of the project: it is your backup";
 /// What to do about a Map another agent saved since this one was read, a save in progress, a salt of another Map: the
 /// same words in the three languages.
-const MOVED: &str = "map.json or salt changed since this Map was opened: another agent or a merge wrote it, so nothing was saved. Run your tests again, then save again";
-const BUSY: &str = "another save is in progress. Try again in a moment";
+pub(crate) const MOVED: &str = "map.json or salt changed since this Map was opened: another agent or a merge wrote it, so nothing was saved. Run your tests again, then save again";
+pub(crate) const BUSY: &str = "another save is in progress. Try again in a moment";
 const NO_LOCK: &str = "Warning: this disk does not support file locks. Save the Map from one program at a time.";
-const FOREIGN: &str = "salt is not the one map.json was saved with. Restore salt, map.json and map.aimer from git, from the same commit";
+pub(crate) const FOREIGN: &str = "salt is not the one map.json was saved with. Restore salt, map.json and map.aimer from git, from the same commit";
 
 /// A Map was saved here when a `map.*` file is there, whatever its version or a merge tool named it: its salt and
 /// `map.json` are then expected, or going on would write a smaller Map over it, or draw another salt. `map.aimer` alone
 /// is written again from `map.json`.
-fn check_complete(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn check_complete(dir: &Path) -> std::io::Result<()> {
     let saved = || std::fs::read_dir(dir).is_ok_and(|all| all.flatten().any(|f| f.file_name().to_string_lossy().starts_with("map.")));
     let lost = || -> Vec<&str> {
         let gone: Vec<&str> = ["salt", "map.json"].into_iter().filter(|name| !dir.join(name).exists()).collect();
@@ -788,14 +771,14 @@ fn check_complete(dir: &Path) -> std::io::Result<()> {
 }
 
 /// The Map says which salt it was saved with, since 0.1.2: under another one, nothing of it would match.
-fn check_salt(ledger: &Ledger, known: Option<&str>) -> std::io::Result<()> {
+pub(crate) fn check_salt(ledger: &Ledger, known: Option<&str>) -> std::io::Result<()> {
     match known.and_then(|k| serde_json::from_str::<serde_json::Value>(k).ok()).as_ref().and_then(|k| k["salt_mark"].as_str()) {
         Some(kept) if kept != ledger.idea(risen_learning_core::map::SALT_MARK) => Err(invalid(format!("{FOREIGN}: SALT_MALFORMED"))),
         _ => Ok(()),
     }
 }
 
-fn invalid(said: String) -> std::io::Error {
+pub(crate) fn invalid(said: String) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, said)
 }
 
@@ -822,7 +805,7 @@ fn saved_map(dir: &Path) -> std::io::Result<(Option<String>, Option<String>)> {
 
 /// Writes `map.json` and `map.aimer`, if the salt is still `salt` and `map.json` still `known` (None: still absent) or
 /// already `facts`; otherwise another save or a merge came first, and nothing is written.
-fn write_map(dir: &Path, salt: &str, known: Option<&str>, facts: &str, lines: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_map(dir: &Path, salt: &str, known: Option<&str>, facts: &str, lines: &[u8]) -> std::io::Result<()> {
     let path = dir.join("map.json");
     let same = |text: &str| text.replace("\r\n", "\n"); // a Map git gives back may carry other line ends
     // the system releases it with the process
@@ -900,6 +883,43 @@ pub(crate) fn put(file: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
     written
 }
 
+/// The Map's salt, read from the repository at `root`, or made once and written there.
+pub(crate) fn salt_of(root: &Path) -> std::io::Result<String> {
+    let dir = root.join(".risen-learning");
+    let salt_path = dir.join("salt");
+    let link = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    let outside = match (salt_path.canonicalize(), root.canonicalize()) {
+        (Ok(salt), Ok(root)) => !salt.starts_with(root),
+        _ => false,
+    };
+    if link(&dir) || link(&salt_path) || outside {
+        let said = format!("{}: a link, refused (the salt is read and written in the repository only)", salt_path.display());
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, said));
+    }
+    check_complete(&dir)?;
+    if salt_path.exists() {
+        let Some(data) = crate::code::read_bounded(&salt_path, SALT_BYTES) else {
+            let said = format!("{}: not a file of at most {SALT_BYTES} bytes, refused", salt_path.display());
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, said));
+        };
+        Ok(String::from_utf8_lossy(&data).trim().to_owned())
+    } else {
+        use ring::rand::SecureRandom;
+        let mut bytes = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut bytes)
+            .map_err(|_| std::io::Error::other("no randomness for the salt"))?;
+        let salt: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        std::fs::create_dir_all(&dir)?;
+        let mut file = std::fs::OpenOptions::new();
+        file.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
+        std::io::Write::write_all(&mut file.open(&salt_path)?, format!("{salt}\n").as_bytes())?;
+        Ok(salt)
+    }
+}
+
 impl Board {
     /// The Board of `team`, for the repository at `root`: its salt is read from `.risen-learning/salt`, or made once
     /// and written there; its committed Map is read from `.risen-learning/map.json` when there is one.
@@ -910,53 +930,33 @@ impl Board {
         revision: Option<&str>,
         change: Option<&str>,
     ) -> std::io::Result<Board> {
-        let dir = root.as_ref().join(".risen-learning");
-        let salt_path = dir.join("salt");
-        let link = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
-        let outside = match (salt_path.canonicalize(), root.as_ref().canonicalize()) {
-            (Ok(salt), Ok(root)) => !salt.starts_with(root),
-            _ => false,
-        };
-        if link(&dir) || link(&salt_path) || outside {
-            let said = format!("{}: a link, refused (the salt is read and written in the repository only)", salt_path.display());
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, said));
-        }
-        check_complete(&dir)?;
-        let salt = if salt_path.exists() {
-            let Some(data) = crate::code::read_bounded(&salt_path, SALT_BYTES) else {
-                let said = format!("{}: not a file of at most {SALT_BYTES} bytes, refused", salt_path.display());
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, said));
-            };
-            String::from_utf8_lossy(&data).trim().to_owned()
-        } else {
-            use ring::rand::SecureRandom;
-            let mut bytes = [0u8; 32];
-            ring::rand::SystemRandom::new()
-                .fill(&mut bytes)
-                .map_err(|_| std::io::Error::other("no randomness for the salt"))?;
-            let salt: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-            std::fs::create_dir_all(&dir)?;
-            let mut file = std::fs::OpenOptions::new();
-            file.write(true).create_new(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
-            std::io::Write::write_all(&mut file.open(&salt_path)?, format!("{salt}\n").as_bytes())?;
-            salt
-        };
-        let salt_read = salt;
+        Self::opened(team, root.as_ref(), (who, revision, change), false)
+    }
+
+    /// The Board `risen-learning map --save` opens: a `map.aimer` that does not match `map.json` does not stop it, since
+    /// it writes it again. Every other refusal stands.
+    pub(crate) fn open_to_save(team: &str, root: &Path) -> std::io::Result<Board> {
+        Self::opened(team, root, (None, None, None), true)
+    }
+
+    fn opened(team: &str, root: &Path, (who, revision, change): (Option<&str>, Option<&str>, Option<&str>), writes_again: bool) -> std::io::Result<Board> {
+        let dir = root.join(".risen-learning");
+        let salt_read = salt_of(root)?;
         let salt = Salt::from_hex(&salt_read).map_err(|r| std::io::Error::new(std::io::ErrorKind::InvalidData, r.name()))?;
         let (known, refused) = saved_map(&dir)?;
         // the committed Map's lines are what its facts say, and every one is Dieidos; a line touched by hand is
         // refused by its name (FILE_REFUSED, the Language's refusal, or MAP_LINES_EDITED)
         check_salt(&Ledger::new(salt.clone()), known.as_deref())?;
         if let Some(name) = refused {
-            if name == "MAP_LINES_EDITED" {
+            if name == "MAP_LINES_EDITED" && !writes_again {
                 return Err(invalid(format!("{}: {STALE}: {name}", dir.join("map.aimer").display())));
             }
-            return Err(invalid(name));
+            if name != "MAP_LINES_EDITED" {
+                return Err(invalid(name));
+            }
         }
         let state = BoardState {
-            roots: Mutex::new(vec![root.as_ref().to_path_buf()]),
+            roots: Mutex::new(vec![root.to_path_buf()]),
             code: Mutex::new(None),
             triggered: Mutex::default(),
             team: team.to_owned(),
@@ -968,8 +968,7 @@ impl Board {
             outside_of: Mutex::new(BTreeMap::new()),
             observed: std::sync::atomic::AtomicBool::new(false),
             door: Mutex::new(None),
-            admitted: Mutex::new(HashMap::new()),
-            precedents: Mutex::new(None),
+            approvals: Default::default(),
         };
         Ok(Board(Session::built(salt, who, revision, change, Some(state))))
     }
@@ -1018,8 +1017,9 @@ impl Board {
 
     /// The team's door, from a request (`{"type": "read", "point": …}`) to its answer. Read for a held function
     /// (`use_choice(idea)`) at the point of the Idea and this Board's `who` — held by default: no `who`, no answer, an
-    /// Idea not open; a held call leaves a cancelled passage, which opens its « first caller » Choice — and, once, for
-    /// what a person decided at the raised hands this Board knows.
+    /// Idea not open; a held call leaves a cancelled passage, which opens its « first caller » Choice — and for what
+    /// a person decided at the raised hands this Board knows. A yes is read again at the door after 30
+    /// seconds; a door that does not answer then holds the call.
     pub fn door(self, door: impl Fn(&serde_json::Value) -> Result<serde_json::Value, String> + Send + Sync + 'static) -> Board {
         *self.state().door.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(door));
         self
@@ -1091,10 +1091,7 @@ impl Board {
             return Vec::new();
         };
         let state = self.state();
-        let decided: std::collections::BTreeSet<String> =
-            state.precedents.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(|d| d.keys().cloned().collect()).unwrap_or_default();
-        let let_in: std::collections::BTreeSet<String> = state.admitted.lock().unwrap_or_else(|p| p.into_inner())
-            .iter().filter(|(_, reason)| reason.is_none()).map(|(point, _)| point.clone()).collect();
+        let (decided, let_in) = (state.approvals.decided(), state.approvals.let_in());
         let known = state.known.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let known = known.as_deref().map(Facts::from_json).and_then(Result::ok).unwrap_or_default();
         let committed: std::collections::BTreeSet<String> = self.ledger().hand_points(&known).into_iter().collect();
@@ -1163,11 +1160,10 @@ impl Board {
         }
         read_code(&self.0); // for the names of what is still in the code
         let dir = &self.state().dir;
-        let read = std::process::Command::new("git").args(["show", &format!("{revision}:./map.json")]).current_dir(dir).output()?;
-        if !read.status.success() {
+        let Some(read) = risen_learning_core::programs::git(&["show", "--end-of-options", &format!("{revision}:./map.json")], dir) else {
             return Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("no Map committed at {revision}")));
-        }
-        let facts = Facts::from_json(&String::from_utf8_lossy(&read.stdout))
+        };
+        let facts = Facts::from_json(&String::from_utf8_lossy(&read))
             .map_err(|r| std::io::Error::new(std::io::ErrorKind::InvalidData, r.name()))?;
         Ok(self.said(&facts, Vec::new(), Some(revision), None))
     }
@@ -1228,7 +1224,7 @@ impl Board {
         unreached.sort();
         if at.is_some() {
             let tail = says.join("\n").len();
-            return TeamMap { facts: facts.to_json(), lines, choices, unreached, says: says.join("\n"), tail };
+            return TeamMap { facts: facts.to_json(), lines, choices, unreached, says: says.join("\n"), end: tail, tail };
         }
         if let Some(read) = self.state().code.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
             says.extend(read.unread.iter().map(|why| format!("  Code of {why}.")));
@@ -1259,7 +1255,7 @@ impl Board {
             format!("  New, to decide: {}", new.len())
         });
         says.extend(new.iter().map(|c| format!("    - {c}")));
-        TeamMap { facts: facts.to_json(), lines, choices, unreached, says: says.join("\n"), tail }
+        TeamMap { facts: facts.to_json(), lines, choices, unreached, says: says.join("\n"), end: tail, tail }
     }
 
     /// What of the code could not be read, when the Map expects it (doors named, or a committed Map that read code):
@@ -1332,6 +1328,49 @@ impl Board {
         put(&dir.join("verdicts.json"), serde_json::to_string(&ranks).unwrap_or_default() + "\n")?;
         self.save_outbox(false)?; // the Choices this run opened, ready for the plugin: never a name
         Ok(path)
+    }
+
+    /// The last run, read back under one lock: whether there is one. A missing verdict never counts as success.
+    pub(crate) fn read_run(&self) -> std::io::Result<bool> {
+        with_lock(self.dir(), |lock| self.read_run_locked(lock.ok_or_else(|| invalid(format!("{BUSY}: ACTS_MOVED")))?))
+    }
+
+    fn read_run_locked(&self, safe: bool) -> std::io::Result<bool> {
+        let dir = self.dir();
+        let raw = local(&dir.join("verdicts.json"));
+        let malformed = || invalid("CONTEXT_MALFORMED".to_owned());
+        if raw.as_deref().is_some_and(|r| r.trim() == "null") {
+            return Err(malformed());
+        }
+        let Some(run) = local(&dir.join(LAST_RUN)) else { return Ok(false) };
+        let salt = Salt::from_hex(&self.state().salt).map_err(|_| malformed())?;
+        *self.0.ledger() = Ledger::from_json(salt, &run).map_err(|r| invalid(r.name().to_owned()))?;
+        let mut order: Vec<String> = Vec::new();
+        for t in self.0.passages().iter().filter_map(|p| p.context.trial.clone()) {
+            if !order.contains(&t) {
+                order.push(t);
+            }
+        }
+        let ranks: Vec<(usize, bool)> = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
+        let whole = safe && ranks.len() == order.len() && ranks.iter().enumerate().all(|(n, (rank, _))| *rank == n + 1);
+        if whole {
+            *self.0 .0.verdicts.lock().unwrap_or_else(|p| p.into_inner()) = order.into_iter().zip(ranks.into_iter().map(|(_, won)| won)).collect();
+        } else {
+            *self.0 .0.unknown.lock().unwrap_or_else(|p| p.into_inner()) = order.into_iter().collect();
+        }
+        Ok(true)
+    }
+
+    /// How many functions the code holds, once its index is read.
+    pub(crate) fn functions(&self) -> usize {
+        read_code(&self.0);
+        self.state().code.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map_or(0, |read| read.names.len())
+    }
+
+    /// What of the code could not be read, and the doors it does not know.
+    pub(crate) fn not_known(&self) -> (Vec<String>, Vec<String>) {
+        let read = self.state().code.lock().unwrap_or_else(|p| p.into_inner());
+        read.as_ref().map(|read| (read.unread.clone(), read.unknown_doors.clone())).unwrap_or_default()
     }
 
     /// Where an Idea or a function lies in the code, when its index was read.

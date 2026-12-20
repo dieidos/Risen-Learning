@@ -1,9 +1,11 @@
 export * from "./browser.js";
 import { Client as BrowserClient, DEFAULT_ENDPOINT, RisenLearningError, type ClientOptions } from "./browser.js";
-import { forgetHere } from "./forget_here.js";
+import { forgetHere, signedIn } from "./forget_here.js";
 import { browserLogin, checkedDoor, deviceLogin, discover, doorOrigin, ENDPOINT_ENV, fixedClientId, LoginError, refusedByTheDoor, renewed, someoneHere,
   type Tokens } from "./oauth.js";
+import { requestedScopes } from "./scopes.js";
 import { NodeHeldLanes } from "./held_lanes.js";
+import * as atPost from "./sign_in_at_post.js";
 import { LocalPost, PostAbsent, readDesktop, configPath } from "./post.js";
 import * as kept from "./kept_sign_in.js";
 import type { SignInKeychain } from "./kept_sign_in.js";
@@ -39,11 +41,6 @@ async function postHere(client: BrowserClient): Promise<boolean> {
   try { return (await post.present()) && post.absent === null; } catch { return false; }
 }
 
-/** The access token's claims, read and NOT verified (the post verifies it): only `client_id`, for the refresh. */
-function claims(jwt: string): Record<string, unknown> {
-  try { return JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8")); } catch { return {}; }
-}
-
 let keptOf: (chain: SignInKeychain | null, endpoint?: string) => Promise<Client | null>;
 
 /** The Client of the sign-in kept in `chain` for the door, when it keeps an access token; null otherwise, never renewed
@@ -59,7 +56,28 @@ export function keptClient(chain: SignInKeychain | null, endpoint?: string): Pro
 export const ENGINE_SENDS = "Kept on this machine: map.simulate() and map.anticipate() now present the Map's call graph, and "
   + "your trials' result shapes and verdicts, to the engine, in transit; never a value, a name or the code.";
 export class Client extends BrowserClient {
-  #kept: { chain: SignInKeychain | null; endpoint: string; clientId: string } | null = null;
+  /** The sign-in this client holds, as last renewed; null before one, and after `logout`. */
+  #tokens: Tokens | null = null;
+  #applicationSession = false;
+
+  /** A separate browser sign-in for a registered application. Access stays in memory. */
+  static async loginApplication(clientId: string, additionalScopes: readonly string[], endpoint?: string,
+    openUrl?: (url: string) => unknown): Promise<Client> {
+    const scope = requestedScopes(additionalScopes);
+    const extra = [...new Set(additionalScopes)];
+    if (typeof clientId !== "string" || !/^sdk-[a-zA-Z0-9_-]+$/.test(clientId) || !extra.length ||
+        extra.some(s => !/^app\.[a-zA-Z0-9][a-zA-Z0-9._:-]{0,122}$/.test(s))) {
+      throw new LoginError("invalid_scope", "Invalid application client or permissions");
+    }
+    const target = door(endpoint);
+    const tokens = await browserLogin(await discover(target), openUrl, 300_000, clientId, scope);
+    const client = new Client(tokens.access, target, {context: "personal", post: null, heldLanes: null});
+    client.#applicationSession = true;
+    signedIn.changes++;
+    return client;
+  }
+  /** The secure store of this client: `undefined`, the system's; `null`, none. */
+  #keychain: SignInKeychain | null | undefined = undefined;
   /** As the browser client; `opts.post`: the person's post — by default the one of this computer, found on first use
    *  (`DIEIDOS_DESKTOP_CONFIG`, else its known place); `null`: none. */
   constructor(token?: string, endpoint?: string, opts: ClientOptions = {}) {
@@ -68,66 +86,86 @@ export class Client extends BrowserClient {
   }
 
   /** Signed in by the same OAuth as the connector of mcp.dieidos.io — for the person, on the lanes its agents
-   *  write; a code to type by default (`LoginOptions.device`). With a post here, the token is kept there.
-   *  Without one, in the secure store: one sign-in serves every process, found here, renewed by its
-   *  refresh token when the door refuses it, asked again only when none is kept, erased by `logout`. Without a
-   *  secure store it stays in memory, and that is said. */
+   *  write; a code to type by default (`LoginOptions.device`). One sign-in serves every process:
+   *  found where this computer keeps it, renewed by its refresh token when the door refuses it, asked again only when
+   *  none is kept, erased by `logout`. The dieidos NodeHost keeps it when it is installed here, else the secure
+   *  store; without either it stays in memory, and that is said. */
   static async login(endpoint?: string | LoginOptions, opts: LoginOptions = {}): Promise<Client> {
     if (typeof endpoint === "object") [endpoint, opts] = [undefined, endpoint]; // `Client.login({ context: "personal" })`
     endpoint = door(endpoint);
     const { device, clientId, say, openUrl, keychain, ...options } = opts;
     const fixed = fixedClientId(clientId);
     const probe = new Client(undefined, endpoint, options);
-    const chain = (await postHere(probe)) ? null : keychain === undefined ? kept.systemSignInKeychain() : keychain;
+    const tell = say ?? ((l: string) => console.log(l));
+    const system = keychain === undefined ? kept.systemSignInKeychain() : keychain;
+    const post = (await postHere(probe)) && probe.post instanceof LocalPost ? probe.post : null;
+    const silent = atPost.silent(probe.post as LocalPost | null); // the post's to keep: never in the secure store in its place
+    const chain = post || silent ? null : system;
     const meta = await discover(endpoint); // the renewal goes where the door says, never where an entry says
-    let found = kept.load(chain, endpoint, fixed, meta);
-    if (found && !found.access) { // kept by its refresh token alone: renewed now, and kept again
+    const here = post && await atPost.found(post, fixed, meta);
+    let found = post ? here?.tokens ?? null : kept.load(chain, endpoint, fixed, meta);
+    const spent = new Set<string>();
+    if (found && (post ? here!.ended : !found.access)) { // ended, or kept by its refresh token alone: renewed now, and kept again
       // once on this machine: another process may renew the same entry at the same moment
-      try { found = await kept.renewedKept(chain, endpoint, found, renewed); } catch (e) {
+      try { found = post ? await atPost.renewed(post, endpoint, found, spent) : await kept.renewedKept(chain, endpoint, found, renewed); } catch (e) {
         // said before the code to type
-        if (refusedByTheDoor(e)) (say ?? ((l: string) => console.log(l)))("The kept sign-in was refused by the door: sign in again.");
+        if (refusedByTheDoor(e)) tell("The kept sign-in was refused by the door: sign in again.");
         if (!someoneHere()) throw e; // nobody to see a code: the error, no new sign-in asked
         found = null;
       }
     }
-    if (found) return Client.#signedIn(found, endpoint, { ...options, post: probe.post }, false, chain);
+    if (found) {
+      if (post) tell(ENGINE_SENDS); // found without a code to type: what leaves with it is said all the same
+      return Client.#signedIn(found, endpoint, { ...options, post: probe.post }, false, chain, system, spent);
+    }
     if (doorOrigin(endpoint) !== doorOrigin(DEFAULT_ENDPOINT)) { // where the person signs in, said with the code to type
-      (say ?? ((l: string) => console.log(l)))(`service: ${doorOrigin(endpoint)}`);
+      tell(`service: ${doorOrigin(endpoint)}`);
     }
     const tokens = (device ?? true) ? await deviceLogin(meta, say, fixed, openUrl) : await browserLogin(meta, openUrl, undefined, fixed);
-    const client = await Client.#signedIn(tokens, endpoint, { ...options, post: probe.post }, true, chain);
-    const tell = say ?? ((l: string) => console.log(l));
-    if (!(await postHere(client)) && !chain) tell("No secure store on this machine: the sign-in stays in this process's memory.");
+    signedIn.changes++; // no yes read for who was signed in before
+    const client = await Client.#signedIn(tokens, endpoint, { ...options, post: probe.post }, true, chain, system);
+    if (silent) tell(atPost.NOT_ANSWERING);
+    else if (!(await postHere(client)) && !chain) tell("No secure store on this machine: the sign-in stays in this process's memory.");
     else if (chain && !kept.held(chain, endpoint, fixed)) {
       const why = kept.lastRefusal();
       tell(kept.fits(tokens) ? `The secure store refused to keep the sign-in${why ? ` (${why})` : ""}: it stays in this process's memory.`
         : "The sign-in is too long for the secure store: it stays in this process's memory.");
     }
-    if (chain && kept.held(chain, endpoint, fixed)) tell(ENGINE_SENDS); // said once, by the gesture
+    if (post || (chain && kept.held(chain, endpoint, fixed))) tell(ENGINE_SENDS); // said once, by the gesture
     return client;
   }
 
   static {
     keptOf = async (chain, endpoint) => {
       endpoint = door(endpoint);
-      if (await postHere(new Client(undefined, endpoint))) return null; // a post keeps the sign-in
-      const fixed = fixedClientId();
+      const fixed = fixedClientId(), probe = new Client(undefined, endpoint), post = probe.post as LocalPost;
+      if (await postHere(probe)) { // the post keeps the sign-in, never the store; ended, its first call renews it
+        const here = await atPost.found(post, fixed, await discover(endpoint));
+        return here && Client.#signedIn(here.tokens, endpoint, { post }, false, null, chain);
+      }
+      if (atPost.silent(post)) return null;
       // The precedents are read ahead as the run starts, so only with an access token
       // kept; an entry kept by its refresh token alone is Silence for this run — never a renewal with nobody there at
       // each start (a process that ends mid-exchange would lose the new refresh token); renewing stays `Client.login`'s
       if (!kept.load(chain, endpoint, fixed, { token_endpoint: "" })?.access) return null;
       const found = kept.load(chain, endpoint, fixed, await discover(endpoint));
-      return found?.access ? Client.#signedIn(found, endpoint, { post: null }, false, chain) : null;
+      return found?.access ? Client.#signedIn(found, endpoint, { post: null }, false, chain, chain) : null;
   };
   }
 
-  /** Forget the sign-in: the token leaves memory and, with a post, the post (`token/delete`); without one, the system
-   *  secure store. True if the post or the secure store held one. */
+  /** Forget the sign-in: it leaves memory, the post and the secure store, and ends at the door. True if the post or the
+   *  secure store held one; `LOGOUT_INCOMPLETE` when one of them may still keep it. */
   override async logout(): Promise<boolean> {
-    const held = await super.logout();
-    const k = this.#kept;
-    this.#kept = null;
-    return (k !== null && kept.erase(k.chain, k.endpoint, k.clientId)) || held;
+    const mine = this.#tokens;
+    this.#tokens = null;
+    forgetHere.inMemory(this);
+    signedIn.changes++;
+    if (this.#applicationSession) return false;
+    const chain = this.#keychain === undefined ? kept.systemSignInKeychain() : this.#keychain;
+    if (this.post && !(this.post instanceof LocalPost)) return Boolean((await this.post.call("token/delete", {}))?.deleted);
+    const held = await atPost.forget(this.post as LocalPost | null, chain, this.endpoint, mine?.clientId ?? fixedClientId(), mine);
+    signedIn.changes++; // an answer read meanwhile does not serve either
+    return held.post || held.store;
   }
 
   /** The sign-in the post keeps (`token/get`, the entry secret alone), renewed by its refresh token when the access token
@@ -136,7 +174,9 @@ export class Client extends BrowserClient {
     endpoint = door(endpoint);
     const post = opts.post === undefined ? new LocalPost() : opts.post;
     const kept = post ? await post.call("token/get", {}) : null;
-    if (!kept) throw new RisenLearningError("POST_ABSENT", `no post on this computer (${post?.absent ?? "NOT_USED"}): sign in (Client.login)`);
+    if (!kept) throw new RisenLearningError("POST_ABSENT", atPost.silent(post as LocalPost | null)
+      ? `dieidos NodeHost does not answer (${post!.absent}): start it, then try again`
+      : `no dieidos NodeHost on this computer (${post?.absent ?? "NOT_USED"}): sign in (Client.login)`);
     const options = { context: "personal", ...opts, post };
     const expired = Number(kept.expires_at ?? 0) <= Date.now() / 1000 + 30;
     let meta: Record<string, string> | null = null;
@@ -151,25 +191,30 @@ export class Client extends BrowserClient {
       if (expired) throw new RisenLearningError("UNAUTHORIZED", "the kept sign-in has expired: sign in again");
       return new Client(kept.access_token, endpoint, options);
     }
-    let tokens: Tokens = { access: kept.access_token, refresh: kept.refresh_token, clientId: String(claims(kept.access_token).client_id ?? ""),
+    let tokens: Tokens = { access: kept.access_token, refresh: kept.refresh_token, clientId: String(atPost.claims(kept.access_token).client_id ?? ""),
       tokenEndpoint: meta.token_endpoint, ...(meta.resource ? { resource: meta.resource } : {}) };
+    const spent = new Set<string>();
     if (expired) {
-      try { tokens = await renewed(tokens); }
+      try { tokens = post instanceof LocalPost ? await atPost.renewed(post, endpoint, tokens, spent) : await renewed(tokens); }
       catch (e) { if (e instanceof LoginError) throw new RisenLearningError("UNAUTHORIZED", "the kept sign-in has ended: sign in again"); throw e; }
     }
-    return Client.#signedIn(tokens, endpoint, options, expired);
+    return Client.#signedIn(tokens, endpoint, options, expired && !(post instanceof LocalPost), null, undefined, spent);
   }
 
   static async #signedIn(tokens: Tokens, endpoint: string, options: ClientOptions, keep = true,
-    chain: SignInKeychain | null = null): Promise<Client> {
+    chain: SignInKeychain | null = null, system: SignInKeychain | null | undefined = undefined, spent = new Set<string>()): Promise<Client> {
     const client = new Client(tokens.access, endpoint, options);
     let current = tokens;
-    if (chain) client.#kept = { chain, endpoint, clientId: tokens.clientId };
+    client.#tokens = tokens;
+    client.#keychain = system;
+    const post = !chain && options.post instanceof LocalPost && options.post.absent === null ? options.post : null;
     // read from the secure store, or kept there below: an entry gone then means a `logout`
     let fromStore = chain !== null && !keep;
     // `token/put` at the post, the access token as the bearer of its own put; without a post, the secure store; memory only when neither keeps it
     const keepToken = async () => {
       if (chain) return kept.save(chain, endpoint, current) ? { kept: "keychain" } : null;
+      if (post) { await atPost.keep(post, system ?? null, endpoint, current); return { kept: "post" }; }
+      if (client.post instanceof LocalPost) return null;
       return client.post?.call("token/put", { access_token: current.access, ...(current.refresh ? { refresh_token: current.refresh } : {}) },
         current.access) ?? null;
     };
@@ -177,17 +222,19 @@ export class Client extends BrowserClient {
       // another process may have renewed already: its tokens, not a second renewal (the door would revoke the family);
       // else renewed once on this machine, under the kept sign-in's lock
       try {
-        current = chain ? await kept.renewedKept(chain, endpoint, current, renewed, fromStore) : await renewed(current);
+        current = post ? await atPost.renewed(post, endpoint, current, spent) : chain ? await kept.renewedKept(chain, endpoint, current, renewed, fromStore) : await renewed(current);
       } catch (error) {
         // a logout on this machine: the tokens leave this process's memory, and nothing else is touched — no route of the
         // post, no entry
-        if (error instanceof LoginError && error.code === kept.ERASED) forgetHere.inMemory(client);
+        if (error instanceof LoginError && error.code === kept.ERASED) { forgetHere.inMemory(client); client.#tokens = null; signedIn.changes++; }
         // why, in the text alone — the door refused the refresh token, or no answer could be read
         const cause = refusedByTheDoor(error) ? " (invalid_grant)" : error instanceof LoginError && error.code === "UNAUTHORIZED" ? "" : " (transport)";
         if (error instanceof LoginError) throw new RisenLearningError("UNAUTHORIZED", `the session ended${cause}: AsyncClient.login() again`);
         throw error;
       }
-      if (!chain) await keepToken();
+      if (atPost.claims(client.#tokens?.access ?? "").sub !== atPost.claims(current.access).sub) signedIn.changes++; // another person's
+      client.#tokens = current;
+      if (!chain && !post) await keepToken();
       return current.access;
     };
     if (keep) {

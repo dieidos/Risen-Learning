@@ -91,8 +91,7 @@ def key() -> str:
             kept = next((k for chain, k in _KEY_KEPT if chain is keyring), None)
             if kept is None:
                 d = root()
-                d.mkdir(parents=True, exist_ok=True)
-                _private(d)
+                own_folder(d)
                 with _locked(_KEY_LOCK):
                     present = keyring.get_password(SERVICE, ACCOUNT)  # None: no entry; "" : an entry, empty
                     if present is None:
@@ -130,6 +129,12 @@ def place(k: str, lane) -> str:
     """The path's file name, from the shared core (an HMAC under the name's sub-key): it names no one."""
     c = lane.client
     return _core().lane_name(k, str(getattr(c._t, "url", "")), str(c.session), lane.token, lane.idea)
+
+
+def own_folder(folder: Path) -> None:
+    """The SDK's folder on this computer, made when missing: the person's alone."""
+    folder.mkdir(parents=True, exist_ok=True)
+    _private(folder)
 
 
 def _private(path: Path) -> None:
@@ -230,8 +235,7 @@ def save(k: str, name: str, record: dict, expected: bytes | None) -> None:
     """Replace the path's file with `record` (its container, sealed), in one rename, only if it is still `expected`
     (None: still absent)."""
     d = root()
-    d.mkdir(parents=True, exist_ok=True)
-    _private(d)
+    own_folder(d)
     f = d / f"{name}.lane"
     sealed = _core().seal_at_rest(k, secrets.token_bytes(12), name, _container(record))
     with _locked(name):
@@ -270,6 +274,12 @@ def _patiently(action):
             time.sleep(random.uniform(0.002, _REPLACE_PAUSE))  # never all at the same instant again
 
 
+def _personal_key(client):
+    if getattr(client, "_application_session", False):
+        raise RisenLearningError("SECURE_STORE_UNAVAILABLE", "Application sessions cannot open personal logs")
+    return key()
+
+
 def consolidate(client, paths) -> dict:
     """the engine's consolidation of a person's own held paths (`[(token, idea)]`, 1 to 32), in transit: their
     seals go in the JSON (`points[i]`: token, Idea, tag), their bytes in one container (`HPNT`, in `points` order); the
@@ -277,7 +287,7 @@ def consolidate(client, paths) -> dict:
     `HPNT` (no container when every path is empty). Nothing is written here."""
     if client.context != "personal":
         raise RisenLearningError("NOT_HELD", "only a person's own paths are consolidated in transit")
-    k = key()
+    k = _personal_key(client)
     points, chunks = [], []
     for token, idea in paths:
         record, _ = load(k, place(k, _Path(client, token, idea)))
@@ -294,7 +304,7 @@ def consolidate(client, paths) -> dict:
 def table(lane) -> list[dict]:
     """The held path's acts, read here from its kept bytes (`HLAN`) by the shared core: `[{"rank", "outcome",
     "confidence"}]`, nothing sent (question 19). An empty list for a path not held yet."""
-    k = key()
+    k = _personal_key(lane.client)
     record, _ = load(k, place(k, lane))
     if record is None or not record.get("aimer"):
         return []
@@ -384,7 +394,7 @@ def ask(lane, kind: str, fields: dict) -> dict:
     """One gesture on a held path: the kept seal goes in the request's JSON, the kept bytes in one container (`HLAN`,
     or a school's state `SST4` alone, and a master's `HMST`); a seal's answer (its `HLAN`, or a school's new `SST4`
     and, for a Decide, its new `SLE4`, verified) replaces them."""
-    k = key()
+    k = _personal_key(lane.client)
     name = place(k, lane)
     if kind == "erase":  # the holder erases: nothing to ask the engine, which keeps nothing
         f = root() / f"{name}.lane"

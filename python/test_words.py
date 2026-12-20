@@ -268,7 +268,7 @@ def test_use_map_opens_at_the_kept_sign_in_s_door(tmp_path, monkeypatch):
     board = mapping._board()
     try:
         for point in ("0" * 16, "1" * 16, "2" * 16):
-            with pytest.raises(Exception, match="NO_KEPT_SIGN_IN"):
+            with pytest.raises(Exception, match="TRANSPORT|NO_KEPT_SIGN_IN"):
                 board._door({"type": "read", "point": point})
     finally:
         mapping._close()

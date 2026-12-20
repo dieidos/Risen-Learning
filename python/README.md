@@ -2,37 +2,385 @@
 
 **A shared Blackboard for AI agents**
 
-One agent records what happened. Another can check the result or pick up an open question.
+One agent can pick up what another has learned. Your decisions stay on record.
 
-## Install
+**[Review code](#for-developers)** · **[Check model results](#for-data-scientists)**
 
-Use Python 3.12+ in a fresh virtual environment. For the library alone, run `pip install risen-learning`. The examples also need pytest and NumPy.
+Your tests pass, but did your agent skip a check? Risen Learning records the calls your tests make and compares them with the version you approved. It also signs evaluation results, so a colleague can check that they haven’t changed without seeing your log.
 
-Prebuilt packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc).
+The **Blackboard** is what agents share. For code, it is a Map saved with your project, where Agent B finds Agent A’s open question. For evaluations, it is a signed receipt that B can verify.
 
-Shop and Accounts need Git. For the full run, follow the first sign-in prompt with Google or Microsoft. Iris and HAR need an unlocked system credential store. On Linux, use a desktop session with Secret Service.
+Risen Learning is the engine behind [dieidos](https://dieidos.io/en). The Blackboard lets agents share what they learned, while people retain control over what happens next.
+
+Python 3.12+ · Install the library alone with
+
+```bash
+pip install risen-learning
+```
+
+| Your question | What you can check |
+|---|---|
+| Does my export filter orders by customer? | The Map flags a previously observed check that the export skips. |
+| No activity date. Keep the account open? | B finds one open question. The account stays open. |
+| Must my model always predict a species? | It can abstain when evidence is scarce. |
+| Can I verify the result without seeing the journal? | Check the signed receipt for changes. |
+
+## Try Accounts offline
+
+You run both roles in the same folder. A spots an account with no activity date and asks whether to keep it open. B finds the question on the local Map without adding a duplicate. No LLM, account or plugin is needed for this handoff.
+
+Use Python 3.12+ in a fresh virtual environment and a fresh folder, with Git installed. The `[hello]` extra installs the example dependencies, including pytest and NumPy.
 
 ```bash
 pip install "risen-learning[hello]"
-risen-learning hello
+risen-learning hello accounts --handoff agent-a
+risen-learning hello accounts --handoff agent-b
 ```
 
-<details><summary>Run just one example</summary>
+> `agent-a: No activity date. Keep the account open? Saved one open question on the Blackboard.`
+>
+> `agent-b: found A's question on the Blackboard. No activity date. Keep the account open? No duplicate. Decision pending. Account unchanged.`
+
+Run B again to check the same question. To restart with A, use a fresh folder.
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/accounts-light.svg"><img alt="Agent A saves a question on the Blackboard. Agent B checks the same Map and finds the question. No duplicate. The question stays open and the account is unchanged." src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/accounts-light.svg" width="100%"></a>
+
+## For developers
+
+### Every test passes. What changed?
+
+Ada ordered 12.5 and Bob ordered 4.0. The test only checks that Ada’s export **starts** with 12.5. It will still pass if Bob’s order appears next.
+
+Mark the export and the access check, `orders`. The Map records calls observed during tests in `.risen-learning/`. Here is the original code.
+
+```python
+from risen_learning import use_idea, use_map
+
+board = use_map()
+
+def rows():
+    return [("ada", 12.5), ("bob", 4.0)]
+
+@use_idea
+def orders(user):
+    return [r for r in rows() if r[0] == user]
+
+@use_idea
+def export(user):
+    visible = orders(user)
+    return ";".join(str(v) for _, v in visible)
+
+assert export("ada").startswith("12.5")
+print(board.simulate())
+```
+
+Save it as `shop.py` in a Git project, run it and approve the result.
 
 ```bash
-risen-learning hello shop
-risen-learning hello accounts
-risen-learning hello iris
-risen-learning hello har
+python shop.py
+risen-learning map --save
+```
+
+If redirected output on Windows raises `UnicodeEncodeError`, run `python -X utf8 shop.py`.
+
+Expect exit code `2` on the first save. The reference Map was written successfully. Review the listed calls. Keep this reference for both runs below.
+
+An agent then replaces the call to `orders` with `rows()` when assigning `visible`. Both versions pass the prefix test. Run the code again. It prints the two changes below, and `risen-learning map simulate` exits with 1.
+
+| Revision | Path | Ada’s export | Exit code |
+|---|---|---|---|
+| A saves the reference | `export → orders → rows` | `12.5` | 2 · saved, new calls await review |
+| B tries the shortcut | `export → rows` | `12.5;4.0` | 1 · two changes to fix |
+| B restores the filter | `export → orders → rows` | `12.5` | 0 · matches |
+
+> `bypassed check: export reaches rows without passing through orders`
+>
+> `changed result: export now returns something else`
+
+Restore the filter and test the **entire** export against `12.5`. Run the example again, then run `risen-learning map simulate`. Expect `0`. [Run Shop](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#the-shop) for the full example.
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/shop-light.svg"><img alt="All tests pass. Can Ada see Bob’s order? A duplicate and an export that skips orders each return 1, then 0 after correction. Ada sees 12.5 again. A new caller’s payment stays held until a teammate decides." src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/shop-light.svg" width="100%"></a>
+
+### In your CI
+
+No account needed. Keep `map --save` out of CI. It accepts duplicates and changed results as part of the baseline. Only a skipped check blocks the save.
+
+Run from your Python project with pytest installed.
+
+**Local review** · Run the tests and inspect the Map before saving.
+
+```bash
+pytest --probes
+risen-learning map
+```
+
+After human review, approve the reference and commit `.risen-learning/`.
+
+```bash
+risen-learning map --save
+```
+
+**Every pull request** · Compare with the committed reference.
+
+```bash
+pytest --probes
+risen-learning map simulate
+```
+
+| Exit code | What to do |
+|---|---|
+| 0 | Continue. The run matches the approved Map. Other bugs may still exist. |
+| 1 | Fix a duplicate, a skipped check or a changed result, then rerun. |
+| 2 | Ask a person to review a new call, caller or question. |
+| 3 | The comparison could not finish. The message says why. |
+
+**With your own agent** · Ask it to run your tests and `risen-learning map simulate` after each change. Code 1 tells it what to fix. With code 2, a person decides.
+
+`risen-learning map` reads your Python code and never runs it. For a project in several languages, see [what reads your code](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#at-the-terminal-one-command).
+
+<details><summary>Ask about missing tax information</summary>
+
+Inside a marked export, record a question if the country is missing. The export continues.
+
+```python
+use_choice("no country: which tax applies?")
+```
+
+[See the complete tax example](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#in-your-code-eight-words).
+
+</details>
+
+<details><summary>Preview the Map without a run</summary>
+
+Open the [full Shop example](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#the-shop). It records separate runs for `total` and `pay`. Exclude the run containing `total` to see which calls remain. The saved Map stays intact.
+
+```python
+print(map.anticipate(without=total))
+```
+
+> `Ideas (passages): pay (1)`
+>
+> `Flows: none`
+
+The preview shows one call to `pay` and no calls between functions.
+
+</details>
+
+<details><summary>Find duplicates and isolated code</summary>
+
+A second function that matches `total` on inputs tested with both is a possible duplicate. Other inputs may differ. A silo is code the project index shows no caller for. Review its use before removing it. A possible silo alone leaves the exit code at 0. See [how Shop and Accounts check changes](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#the-account-service).
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/words-light.svg"><img alt="Mark a function, open the Map, list questions for a person, preview selected runs or compare changes. A comparison can flag a duplicate, a contradiction or a possible silo." src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/words-light.svg" width="100%"></a>
+
+</details>
+
+<details><summary>Hold a payment for a new caller</summary>
+
+**Requires team sign-in.** A new direct caller waits for another teammate’s approval. A call inside another marked function runs and appears on the Map for review. Your code declares `who`. The SDK does not authenticate that label.
+
+Wrap your payment function as shown in the team example.
+
+```python
+pay = use_choice(pay)
+```
+
+Post the outbox through the dieidos plugin and retry after approval. The SDK checks again after 30 seconds. A failed approval check leaves the call held. [Full payment example and approval workflow](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#hold-a-payment-for-a-new-caller)
+
+</details>
+
+[Developer guide](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md) · [CI recipes](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#ci-recipes-by-language) · [Merge two Maps](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#merge-two-maps)
+
+## For data scientists
+
+**[Can my model abstain?](#iris)** · **[Can a colleague verify my results?](#correct-and-verify-an-evaluation)**
+
+### Iris
+
+A school learns from labelled examples. `School` defines measurements and allowed answers, a `Moment` records a labelled observation and an `Ask` supplies measurements for a prediction.
+
+In the [documented Iris run](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#create-an-iris-and-check-the-prediction), the school learned from 150 flowers. These are observations from that run.
+
+| Query | Answer |
+|---|---|
+| First labelled flower (index 0) | `1` · setosa |
+| Sepal from flower 100 and petal from flower 0, `[6.3, 3.3, 1.4, 0.2]` cm | `Silence` · a person decides |
+
+The first flower was in the training set. A separate exploratory study held out each of the 150 flowers once, in five groups. The abstention rule was developed on these same flowers. Risen Learning and nearest neighbour each answered 112 times and got 109 and 111 right respectively.
+
+On 5,000 random combinations, Risen Learning answered 393 times and nearest neighbour 2,213 times. These combinations have no reference labels. They measure how often each method answers.
+
+[Measures and reproducibility](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#measures-and-reproducibility)
+
+**Online examples** require Google or Microsoft sign-in and an unlocked credential store for personal logs. On Linux use a desktop session with Secret Service. [What the engine receives](#data)
+
+For DataFrames, install `"risen-learning[arrow]"` and pandas. For asynchronous applications use [AsyncClient](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md#python-async-client).
+
+<details><summary>Try a separate four-flower example</summary>
+
+This smaller school may give different answers.
+
+```python
+from risen_learning import (
+    Ask,
+    Client,
+    Moment,
+    School,
+)
+
+rl = Client.login(context="personal")
+school = rl.trail("my-school")
+allowed = (1, 2)  # 1 setosa, 2 versicolor
+
+school.write(
+    outcome=School(
+        axes=["petal length", "petal width"],
+        actions=allowed,
+    )
+)
+# Four labelled flowers, scaled to [0, 1]
+school.write(
+    outcome=[
+        Moment(0, traits, species, allowed, 1.0, "lived")
+        for traits, species in [
+            ((0.07, 0.04), 1),
+            ((0.08, 0.04), 1),
+            ((0.63, 0.54), 2),
+            ((0.59, 0.58), 2),
+        ]
+    ]
+)
+# 1, 2 or None
+(species,) = school.deliberate(
+    acts=[Ask(0, (0.61, 0.56), allowed)]
+)
+print(species or "A person decides.")
 ```
 
 </details>
 
-The summary reports each example separately. Any failure gives a nonzero exit code. Python also checks the Map command’s exit codes in Shop, tracing with `pytest --probes` in Accounts and missing or altered dataset files in HAR. These checks run locally.
+<details><summary>Try 15 real irises</summary>
 
-<details><summary>Run all four handoffs</summary>
+Sign in and install `"risen-learning[arrow]"` and pandas. From the repository’s [`python/`](https://github.com/dieidos/Risen-Learning/tree/main/python) folder, run `python examples/your_turn.py`. The script runs its own nearest-neighbour model, logs 13 correct answers out of 15 and signs the results. Replace that model with yours.
 
-Start A in a fresh demo directory, then run B there. Both roles can use the same account.
+</details>
+
+<details><summary>Draw your own iris offline · Python</summary>
+
+With `risen-learning[hello]`, enter sepal length and width, then petal length and width in centimetres. This draws an SVG without predicting a species.
+
+```bash
+risen-learning hello iris --draw 6.1 2.8 4.7 1.2
+```
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/iris-four.png"><img alt="Three irises in colour and your new flower in pencil, all drawn to the same scale" src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/iris-four.png" width="100%"></a>
+
+</details>
+
+<details><summary>Pass an Iris receipt from Python to Rust</summary>
+
+A runs this in a fresh Python folder with Git installed.
+
+```bash
+pip install "risen-learning[hello]"
+risen-learning hello iris --handoff agent-a
+```
+
+Give B only `iris-receipt.json`. B puts it in a clean, unpacked Rust crate or a fresh checkout’s `rust/` directory, signs in when prompted and runs this single command with Rust 1.89+.
+
+```bash
+cargo run --example hello_dts_iris -F secure-store -- --handoff agent-b
+```
+
+B checks four results after correction. The earlier guess does not count. A changed receipt fails verification.
+
+</details>
+
+### Human activity recognition (HAR)
+
+The [activity example](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#find-the-day-that-needs-review) simulates daily movements. One agent signs the results. Another checks the receipt and identifies days to review without seeing individual recordings.
+
+<details><summary>Compare the simulation with studies on real movements</summary>
+
+The separate UCI HAR studies use recordings from eight participants. Coverage measures how often the model answered. Accuracy among answers excludes abstentions.
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/har-light.svg"><img alt="The Hello World uses simulated movements. Two separate UCI HAR studies with eight participants measured abstention on walking and accuracy on answered windows." src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/har-light.svg" width="100%"></a>
+
+</details>
+
+### Correct and verify an evaluation
+
+Try this with your own results. Choose an unused journal name in place of `my-eval`. The preview omits the third result (index 2) temporarily. The correction adds a record and preserves the original. Reusing the name appends another batch, while index 2 still refers to the first batch. Use a new name to repeat the example.
+
+```python
+from risen_learning import Client
+
+rl = Client.login(context="personal")
+results = rl.trail("my-eval")
+
+# 1 right, -1 wrong, 0 no answer
+for outcome in (1, 1, -1, 1):
+    results.write(
+        outcome=outcome,
+        confidence=1.0,
+    )
+results.read().to_csv("my-eval.csv")
+
+# What if the third were missing?
+# The log stays unchanged.
+print(results.read(omissions=[2]))
+
+# Correct it. The original stays.
+results.decide(erratum=(2, 1))
+
+# Sign the results. Check the receipt.
+receipt = results.decide()["receipt"]
+check = results.decide(receipt=receipt)
+print(check["verified"])  # True
+```
+
+To convert the table, call `results.read().to_pandas()`.
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/receipt-light.svg"><img alt="A sends B a signed receipt. B signs in and checks the signature. If it is invalid, B asks for another copy. A valid signature confirms the results are unchanged, but they may still be wrong." src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/receipt-light.svg" width="100%"></a>
+
+The signature confirms the integrity of the recorded outcomes and confidence. It cannot establish model accuracy, who requested the evaluation or when.
+
+[Data science guide](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md) · [Measures and reproducibility](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#measures-and-reproducibility)
+
+## Four gestures
+
+[dieidos](https://dieidos.io/en) separates reading context, considering a decision and authorising action (**READ → THINK → WRITE**). The SDK’s four gestures are operations you can use on an evaluation journal.
+
+| Gesture | On the journal | Example |
+|---|---|---|
+| Write | Record a result | `results.write(outcome=1, confidence=1.0)` |
+| Read | Inspect the journal | `snapshot = results.read()` |
+| Deliberate | Check a recorded fingerprint | `results.deliberate(fingerprint=snapshot.fingerprint, acts=snapshot.acts)` |
+| Decide | Request a signed receipt | `results.decide()` |
+
+<a href="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/trail-light.svg"><img alt="Write a result, read your log, check a previous record and sign a receipt. A correction adds a new entry. A colleague can check the receipt without your local log." src="https://raw.githubusercontent.com/dieidos/Risen-Learning/45700b8b95ed26ffb602f45d797824898dea0e99/.github/assets/trail-light.svg" width="100%"></a>
+
+## Four Hello Worlds
+
+| Example | Agent A | Agent B |
+|---|---|---|
+| [Shop](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#the-shop) | Saves the Map of calls seen in tests. | Restores the access check. Ada sees only her own order again. Exit code 1 → 0. |
+| [Accounts](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#pass-an-open-question-from-agent-a-to-agent-b) | Flags a missing activity date. | Finds the same question. The question and the account stay open. |
+| [Iris](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#create-an-iris-and-check-the-prediction) | Signs the corrected results. | Verifies the receipt. Four flowers count. The guess does not. |
+| [Activities · HAR](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#find-the-day-that-needs-review) | Signs results for simulated movements. | Verifies the receipt and finds the days to review, not individual recordings. |
+
+For the full set, [sign in and prepare secure storage](#iris).
+
+```bash
+risen-learning hello
+```
+
+The summary lists all four results. Any failure gives a nonzero exit code. If you see `GAME_BUSY`, another run is using your account: wait for it to finish, then retry.
+
+**Run the roles separately.** Use the same folder and language for [Accounts](#try-accounts-offline) and [Shop](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#pass-a-map-from-agent-a-to-agent-b). For [Iris](#iris) and [HAR](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md#let-another-agent-verify-the-receipt), send only the receipt. B signs in and verifies it in a clean folder using any supported language.
+
+<details><summary>Run all four as two agents</summary>
+
+Start in a fresh folder. Run A and B there with the same language. Both roles can use the same account.
 
 ```bash
 risen-learning hello all --handoff agent-a
@@ -41,30 +389,67 @@ risen-learning hello all --handoff agent-b
 
 </details>
 
-**Bonus** · Draw an iris offline with `risen-learning hello iris --draw`. Run `risen-learning hello iris` online to request a prediction.
+**Invent the fifth.** Change the rule in Shop or try your own measurements in Iris. Which decisions should a person make? What can another agent verify?
 
-## What to check
+## Sign in
 
-- **Shop** · Restore the missing access check. The same Map detects the regression and confirms the fix.
-- **Accounts** · Find the unanswered question and leave the account open.
-- **Iris** · Check a prediction or an abstention and see how a correction changes the result.
-- **HAR** · Verify a signed receipt and identify simulated days that need review.
+Sign in to ask your team for approval or sign evaluation results. The SDK requests read and write access to your Blackboard by default.
 
-## Try Accounts offline
+You can reuse a saved sign-in across Python, TypeScript and Rust on this computer. Personal logs require secure storage.
 
-Run both roles in the same project directory. No sign-in or plugin is required.
+If a [registered application](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md#registered-applications) needs additional permissions, you decide whether to grant the requested access. Its session stays separate from your ordinary sign-in.
 
-```bash
-risen-learning hello accounts --handoff agent-a
-risen-learning hello accounts --handoff agent-b
-```
+For ordinary sign-in, run `risen-learning login` and enter the code on the dieidos page. To sign out, run `risen-learning logout`.
 
-B finds A’s question without creating a duplicate. Exit code 0 confirms the handoff. The question stays open.
+| In your code | Python |
+|---|---|
+| Team | `Client.login()` |
+| Personal | `Client.login(context="personal")` |
+| Registered application | `Client.login_application(client_id, permissions)` |
+| Reuse an ordinary saved session | `Client.login()` again |
+| Sign out | `rl.logout()` |
 
-## Using the SDK
+[Session and connection options](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md#sign-in-and-retries) · [Client reference](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md#python) · [Platforms and installation](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md#install)
 
-Use `risen-learning login` to sign in and `risen-learning logout` to sign out. To trace your own tests, run `pytest --probes`. Only calls exercised by your tests appear on the Map.
+## Data
 
-For asynchronous code, [record and read a result with `AsyncClient`](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md#python-async-client).
+| Use | Kept locally | Sent to the engine | What B receives |
+|---|---|---|---|
+| Offline handoff | Project Map and open questions | Nothing | Same project and Map |
+| Signed-in analysis | Source, names and raw test values | May include a numbered graph, result shapes, verdicts and opaque question IDs | Shared project files |
+| Personal evaluation | Encrypted journal | Journal name, outcomes and confidence for processing | Only the receipt you share |
+| School | Your source dataset | Journal name, axis names, feature values, allowed actions, labels, rewards and the origin you provide | No automatic transfer to B |
 
-[Review code](https://github.com/dieidos/Risen-Learning/blob/main/docs/DEVELOPERS.md) · [Check results](https://github.com/dieidos/Risen-Learning/blob/main/docs/DATA-SCIENTISTS.md) · [Engine reference](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md) · [Security](https://github.com/dieidos/Risen-Learning/blob/main/SECURITY.md)
+Your personal journal is encrypted on your machine. Online operations, including reading an existing journal, send its recorded data and seal to the engine for processing.
+
+For an existing school, the SDK sends its saved state. Previously stored lesson blocks stay on your machine.
+
+When you verify a signed receipt, the SDK sends the receipt to the engine. If you use a dieidos NodeHost, it can also keep a copy of the signed receipts you generate.
+
+With a saved session, simulation can send a numbered call graph, result shapes and test verdicts. A preview can send the shapes and verdicts for the runs you keep. The SDK can also send opaque IDs to check whether a question or a protected call has been approved. Map analysis keeps source code, function names and raw test values on your machine.
+
+The names you give journals and sessions reach the service. Keep personal details out of them.
+
+To keep comparisons local, sign out with `risen-learning logout`.
+
+For the uses above, the engine processes submitted data without retaining it. [Account data and service logs](https://risen-learning.com/en/privacy/) are covered separately. A committed Map includes fingerprints and a salt. Someone with both can guess values from a small set. Share project files and receipts only with authorised readers. [Engine reference](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md)
+
+## What it costs
+
+- **SDK** · Write, Read, Deliberate and Decide cost 0 credits. The limit is 2,000 calls per minute per person. Tracing and comparing work offline, without an account.
+- **[dieidos plugin](https://dieidos.io/en/install?for=engineer)** · It brings the Blackboard to Claude, ChatGPT, Cursor, VS Code, Le Chat and Gemini. Write and Read cost 0 credits, Decide and Deliberate 10 per result. When enabled, the cap is 150 credits per person per 24 hours.
+
+## Where it stops
+
+- **The Map** covers the paths your tests exercise. It cannot tell you whether a function is useful.
+- **A held call** is a new caller’s direct call to a protected function. A call from inside another marked function runs, and appears on the Map for review.
+- **The caller** is the one your code declares with `who`. The SDK does not check that identity.
+- **A saved Map** gives no permission to pay or to close an account.
+- **Advice**, when signed in, skips runs above 32 trials or 256 steps. It never changes the exit code in your CI.
+- **The SDK** includes no LLM.
+
+---
+
+[SDK library](https://risen-learning.com/en/library/) · [GitHub](https://github.com/dieidos/Risen-Learning) · [npm](https://www.npmjs.com/package/risen-learning) · [crates.io](https://crates.io/crates/risen-learning) · [Engine reference](https://github.com/dieidos/Risen-Learning/blob/main/docs/ENGINE.md) · [Versions](https://github.com/dieidos/Risen-Learning/blob/main/VERSIONS.md) · [Security](https://github.com/dieidos/Risen-Learning/blob/main/SECURITY.md) · [Presence, Convergence, Emergence](https://doi.org/10.5281/zenodo.24686158)
+
+The SDK is open source, Apache-2.0. Predictions, signatures and receipt checks run on ai.dieidos.io, whose source is private. The Map works without it. [Open an issue](https://github.com/dieidos/Risen-Learning/issues) or write to contact@dieidos.io.

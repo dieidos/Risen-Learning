@@ -10,47 +10,10 @@ import { join } from "node:path";
 import { DOOR_CHARS, DOORS_BYTES, DOORS_MAX, doorLines, readDoors } from "../src/code.js";
 import { Board, TeamMap, useIdea } from "../src/ideas.js";
 import { codeUnread } from "../src/team_map.js";
+import { handIndex, shopJs } from "./shop_index.js";
 
 const checks: [string, boolean][] = [];
 const check = (n: string, ok: unknown) => checks.push([n, Boolean(ok)]);
-
-const shopJs = (total: string) => `function main(args) {
-  return ${total}([args.length, 2]);
-}
-function ${total}(prices) {
-  return add(prices);
-}
-function add(prices) {
-  return prices.reduce((s, p) => s + p, 0);
-}
-function old() {
-  return older();
-}
-function older() {
-  return 1;
-}
-if (require.main === module) main(process.argv);
-module.exports = { ${total}, add };
-`;
-
-const field = (n: number, body: Buffer): Buffer => {
-  const size: number[] = [];
-  let left = body.length;
-  for (; left > 127; left >>= 7) size.push((left & 127) | 128);
-  return Buffer.concat([Buffer.from([(n << 3) | 2, ...size, left]), body]);
-};
-
-/** `index.scip` of the shop: each definition with its extent, then each call. */
-function handIndex(root: string, total: string): void {
-  const occurrence = (line: number, name: string, end?: number) => field(2, Buffer.concat([
-    field(1, Buffer.from([line, 4, 9])), field(2, Buffer.from(`scip-typescript npm shop 1.0.0 \`shop.js\`/${name}().`)),
-    ...(end === undefined ? [] : [Buffer.from([3 << 3, 1]), field(7, Buffer.from([line, 0, end, 1]))])]));
-  const defined: [string, number][] = [["main", 0], [total, 3], ["add", 6], ["old", 9], ["older", 12]];
-  const called: [string, number][] = [[total, 1], ["add", 4], ["older", 10], ["main", 15]];
-  const document = field(2, Buffer.concat([field(1, Buffer.from("shop.js")),
-    ...defined.map(([n, l]) => occurrence(l, n, l + 2)), ...called.map(([n, l]) => occurrence(l, n))]));
-  writeFileSync(join(root, "index.scip"), Buffer.concat([field(1, field(2, field(1, Buffer.from("scip-typescript")))), document]));
-}
 
 function realIndex(root: string): void {
   const run = spawnSync("scip-typescript index --infer-tsconfig", { cwd: root, shell: true, encoding: "utf8" });

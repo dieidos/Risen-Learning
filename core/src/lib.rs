@@ -17,6 +17,8 @@ pub mod lock;
 pub mod rest;
 pub mod map;
 pub mod order;
+pub mod programs;
+pub mod python_spans;
 pub mod scip;
 pub mod trace;
 mod memory;

@@ -104,7 +104,7 @@ export class Session {
 
   /** @internal A held function (`useChoice(fn)`) is called from the outside: a session without a team lets nobody
    *  in; the team's Board reads its door for the caller. */
-  admitOutside(key: string, args: unknown[], frame: Frame): void {
+  admitOutside(key: string, args: unknown[], frame: Frame, _goal?: Function): void {
     this.leave(this.enter(key, args, frame), "cancelled");
     throw new Held(`held: ${this.name(this.idea(key))} does not run: no team's Board to let its caller in`);
   }

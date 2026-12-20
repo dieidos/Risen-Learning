@@ -53,7 +53,7 @@ impl Way {
             told.borrow_mut().push(line.to_string());
             println!("{line}");
         };
-        let first = match Client::login_with(None, None, &say, &open_page) {
+        let first = match Client::login_with(None, None, &say, &risen_learning::oauth::open_in_browser) {
             Ok(client) => client.session("notebook"),
             Err(e) => {
                 println!("  ✘ sign-in\n      {}: {}", e.code, e.message);
@@ -78,23 +78,6 @@ impl Way {
     pub fn name(&self, name: &str) -> String {
         if self.stand_in { name.to_owned() } else { format!("{name}-{}", self.run) }
     }
-}
-
-/// Where this run is signed in, and where the sign-in is kept: no name, nothing the SDK does not already know.
-/// The device page, opened once by the system's browser, as `Client::login` opens it: the page as one argument, no
-/// shell, not waited for; the SDK has already said it with its code.
-fn open_page(url: &str) {
-    use std::process::{Command, Stdio};
-    let mut cmd = if cfg!(windows) {
-        let mut c = Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        Command::new("open")
-    } else {
-        Command::new("xdg-open")
-    };
-    let _ = cmd.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
 /// Where the sign-in is kept, from what the SDK said at the sign-in: « memory » when it said so, never inferred from

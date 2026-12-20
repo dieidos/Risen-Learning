@@ -184,7 +184,7 @@ risen-learning hello har --handoff agent-b
 B checks the signer, verifies the original and confirms that an altered copy fails. The receipt identifies the simulated days that need review.
 To find the exact recording, ask A to check the original evaluation. The receipt alone cannot tell you.
 
-Try [Iris or switch languages](../README.md#run-the-two-roles-separately). B can verify a receipt made in another SDK language.
+Try [Iris or switch languages](../README.md#four-hello-worlds). B can verify a receipt made in another SDK language.
 For Iris, B counts the first three results and the correction. The earlier guess is excluded.
 
 ### Create an iris and check the prediction
@@ -817,7 +817,7 @@ nothing.
 
 ### Errors
 
-A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`), the operation may have completed: read the log before you retry. Published error codes keep their names.
+A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`) or `OUT_REFUSED`, the operation may have completed: read the log before you retry. Published error codes keep their names.
 
 - `UNAUTHORIZED` — The service does not know the sign-in, or the session ended (a signed-in client renews it once first). Sign in again.
 

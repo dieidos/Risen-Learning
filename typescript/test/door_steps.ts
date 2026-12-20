@@ -63,6 +63,7 @@ let recording = false;
 /** `AsyncClient.login()`, as the SDK ships it. On the real door the person signs in, and every request that crosses is
  *  recorded, so that the steps « on the wire » check what was really sent. */
 export async function signIn(session: string, options: Record<string, unknown> = {}): Promise<AsyncClient> {
+  // the stand-in alone: the tests never look for this computer's NodeHost
   if (STAND_IN) return AsyncClient.login({ say: () => {}, session, post: null, ...options });
   if (!recording) {
     const proto = AsyncClient.prototype as any, call = proto.call;
@@ -77,7 +78,7 @@ export async function signIn(session: string, options: Record<string, unknown> =
   const say = (line: string) => { told.push(line); console.log(line); };
   let client: AsyncClient;
   try {
-    client = await AsyncClient.login({ session, post: null, say, ...options });
+    client = await AsyncClient.login({ session, say, ...options });
   } catch (e) { // a refused or failed sign-in, or no secure store: said by name, never a fallback
     console.log(`  ✘ sign-in\n      ${said(e)}`);
     process.exit(1);
@@ -88,7 +89,9 @@ export async function signIn(session: string, options: Record<string, unknown> =
 
 /** Where this run is signed in, and where the sign-in is kept: no name, nothing the SDK does not already know. */
 export function signedIn(client: AsyncClient, told: string[]): string {
-  const kept = told.some((line) => line.includes("this process's memory")) ? "this process's memory" : "this machine's secure store";
+  const post = client.post as { absent?: string | null } | null | undefined;
+  const kept = told.some((line) => line.includes("this process's memory")) ? "this process's memory"
+    : post && post.absent === null ? "this computer's dieidos NodeHost" : "this machine's secure store";
   return `Signed in to ${new URL(client.endpoint).origin}, kept in ${kept}.`;
 }
 

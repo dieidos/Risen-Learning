@@ -312,6 +312,14 @@ fn http_429_waits_what_the_door_says_then_sends_again() {
 }
 
 #[test]
+fn one_wait_is_never_longer_than_65_seconds() {
+    let (url, _) = scripted(vec![Said::TooMany(Some("86400")), Said::Text(json!({"ok": true, "ack": {"seq": 1}}).to_string(), false)]);
+    let (c, slept) = recorded(Client::new(Some("k".into()), Some(&url)));
+    c.write(json!({"type": "read"}), None).unwrap();
+    assert_eq!(secs(&slept), [65.0]);
+}
+
+#[test]
 fn waits_are_bounded_and_the_refusal_is_named() {
     let (url, _) = scripted(vec![Said::TooMany(None), Said::TooMany(None), Said::TooMany(None)]);
     let (c, slept) = recorded(Client::new(Some("k".into()), Some(&url)).max_waits(2));

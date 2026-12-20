@@ -1,4 +1,4 @@
-import { BLACKBOARD_SCOPES } from "./scopes.js";
+import { BLACKBOARD_SCOPES, requestedScopes, requireGrant } from "./scopes.js";
 
 const PREFIX = "risen-learning:oauth:";
 const TTL = 10 * 60_000;
@@ -22,8 +22,12 @@ async function metadata(url: URL): Promise<any> {
   return response.json();
 }
 
-/** Open the existing issuer consent screen. The web application has a registered public client ID. */
-export async function beginLogin(options: {clientId: string; redirectUri: string; endpoint?: string}): Promise<void> {
+/** Request read and write plus optional permissions from trusted application configuration.
+ * The issuer checks the registered client and consent. A request does not guarantee a grant. */
+export async function beginLogin(options: {
+  clientId: string; redirectUri: string; endpoint?: string; additionalScopes?: readonly string[];
+}): Promise<void> {
+  const scope = requestedScopes(Object.hasOwn(options, "additionalScopes") ? options.additionalScopes : undefined);
   const endpoint = secureUrl(options.endpoint ?? "https://ai.dieidos.io");
   const callback = secureUrl(options.redirectUri);
   if (!options.clientId || callback.origin !== location.origin || callback.search) throw new Error("Invalid OAuth client or callback");
@@ -42,11 +46,11 @@ export async function beginLogin(options: {clientId: string; redirectUri: string
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  const pending = {verifier, issued: Date.now(), callback: callback.href, clientId: options.clientId,
+  const pending = {scope, verifier, issued: Date.now(), callback: callback.href, clientId: options.clientId,
     tokenEndpoint: tokenEndpoint.href, resource: resource.resource, issuer: meta.issuer, endpoint: endpoint.origin};
   sessionStorage.setItem(PREFIX + state, JSON.stringify(pending));
   authorize.search = new URLSearchParams({response_type: "code", client_id: options.clientId, redirect_uri: callback.href,
-    scope: BLACKBOARD_SCOPES, resource: resource.resource, state, code_challenge: challenge, code_challenge_method: "S256"}).toString();
+    scope, resource: resource.resource, state, code_challenge: challenge, code_challenge_method: "S256"}).toString();
   location.assign(authorize.href);
 }
 
@@ -75,6 +79,8 @@ export async function finishLogin(): Promise<{token: string; endpoint: string; r
   if (typeof token.access_token !== "string" || !token.access_token || token.token_type?.toLowerCase() !== "bearer") {
     throw new Error("Invalid OAuth token response");
   }
+  const expected = pending.scope && pending.scope !== BLACKBOARD_SCOPES ? pending.scope : undefined;
+  if (expected) requireGrant(token.scope, expected);
   let refreshToken = token.refresh_token;
   const {tokenEndpoint, clientId, resource} = pending;
   const refreshAccess = typeof refreshToken === "string" && refreshToken ? async () => {
@@ -85,6 +91,7 @@ export async function finishLogin(): Promise<{token: string; endpoint: string; r
     if (renewed.token_type?.toLowerCase() !== "bearer" || typeof renewed.access_token !== "string" || !renewed.access_token) {
       throw new Error("Invalid Dieidos renewal");
     }
+    if (expected) requireGrant(renewed.scope, expected);
     // Rotation, tolerant (as the terminal clients): no new refresh token, the previous one is kept.
     if (typeof renewed.refresh_token === "string" && renewed.refresh_token) refreshToken = renewed.refresh_token;
     return renewed.access_token;

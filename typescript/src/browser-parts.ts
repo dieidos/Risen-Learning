@@ -249,7 +249,7 @@ export class Store {
   async recall(name: string, aimer?: string): Promise<any> {
     if (aimer === undefined) {
       const got = await this.client.held("store/get", { name });
-      if (got === null) throw new RisenLearningError("AIMER_REQUIRED", "the door keeps no store and there is no post here: present the bytes `seal` handed back");
+      if (got === null) throw new RisenLearningError("AIMER_REQUIRED", "the door keeps no store and there is no NodeHost here: present the bytes `seal` handed back");
       aimer = String(got.sealed);
     }
     const container = storeContainer(aimer); // the bytes go beside the JSON, one HLAN (held-wire/1)
@@ -268,7 +268,7 @@ export class Store {
 /** A route that lives at a post alone: POST_ABSENT without one. */
 async function atPost(client: Client, route: string, body: Record<string, unknown> = {}): Promise<any> {
   const got = await client.held(route, body);
-  if (got === null) throw new RisenLearningError("POST_ABSENT", `this lives at a post, and there is none here (${client.post?.absent ?? "NO_POST"})`);
+  if (got === null) throw new RisenLearningError("POST_ABSENT", `dieidos NodeHost keeps this, and there is none here (${client.post?.absent ?? "NO_POST"})`);
   return got;
 }
 

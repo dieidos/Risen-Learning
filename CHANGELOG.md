@@ -1,5 +1,13 @@
 # Changelog — Risen Learning SDK
 
+## 0.1.3
+
+- **One package for your language.** `risen-learning map` now comes with each of the three packages. Python reads your Python code without any other tool. Rust projects use `cargo install risen-learning` and `rust-analyzer`. [What each one needs](docs/DEVELOPERS.md#at-the-terminal-one-command)
+- **Sign in once.** Python, TypeScript and Rust programs share one sign-in on your computer and renew it one at a time.
+- **Sign out.** `logout` erases the sign-in from your computer and ends it at the service. If the service cannot be reached, the message says so.
+- **Approvals.** The SDK asks the team again after 30 seconds, for a protected call as for a question. If the service does not answer, the protected call is held.
+- **Reference.** The [engine guide](docs/ENGINE.md) lists more error codes, with what to do for each.
+
 ## 0.1.2
 
 **Before upgrading from 0.1.0 or 0.1.1**, stop older writers. If a merge lost Map files and you saved afterwards,

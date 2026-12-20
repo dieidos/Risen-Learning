@@ -10,12 +10,12 @@
 import { createHash } from "node:crypto";
 import {
   closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync,
-  statSync,
+  statSync, writeFileSync,
 } from "node:fs";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { core, type CoreLedger } from "./ideas.js";
 
-const INDEX = "index.scip";
+export const INDEX = "index.scip";
 /** The SHA-256 of each file the index read, one `digest  path` a line: freshness by content. */
 const SUM = "index.scip.sum";
 
@@ -63,14 +63,10 @@ function readSum(root: string): Map<string, string> | undefined {
 }
 /** A file's digest, its line endings made one: a clone on another system writes CRLF or LF, the code is the same. */
 function digest(raw: Buffer): string {
-  const one: number[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    if (raw[i] === 13) { one.push(10); if (raw[i + 1] === 10) i++; } else one.push(raw[i]);
-  }
-  return createHash("sha256").update(Buffer.from(one)).digest("hex");
+  return createHash("sha256").update(raw.toString("latin1").replace(/\r\n?/g, "\n"), "latin1").digest("hex");
 }
 /** The doors the team names from the code, one `file:function` a line, in `.risen-learning/`, committed with it. */
-const DOORS = "doors";
+export const DOORS = "doors";
 
 /** What a repository's functions start with: nothing for one repository, its folder's name for several. */
 export function prefix(root: string, roots: string[]): string {
@@ -120,55 +116,79 @@ export function readDoors(ledger: CoreLedger, folder: string): string[] {
   return data ? doorLines(data.toString("utf8")).filter((door) => !ledger.door(door)) : [];
 }
 
+/** A repository's index and what the core reads beside it (its texts, its prefix, the folders a deeper root holds); or,
+ *  in words, why it cannot be read. */
+export function source(root: string, roots: string[]): { index: Buffer; source: string } | string {
+  const index = join(root, INDEX);
+  const name = basename(root);
+  if (!existsSync(index)) return `${name}: no ${INDEX}, so what nothing reaches is not known`;
+  const data = readFileSync(index);
+  const inside = realpathSync(root) + sep;
+  const held = roots.filter((r) => existsSync(r)).map((r) => realpathSync(r)).filter((r) => r.startsWith(inside))
+    .map((r) => `${r.slice(inside.length).split(sep).join("/")}/`).sort(); // read there, never here too
+  const deeper = (file: string) => held.some((h) => file.startsWith(h));
+  const texts: Record<string, string> = {};
+  let newest = 0;
+  let files: string[];
+  try {
+    files = JSON.parse(core().codeFiles(data));
+  } catch (refused) {
+    return `${name}: ${INDEX} is refused (${refused instanceof Error ? refused.message : String(refused)})`;
+  }
+  const sums = readSum(root);
+  let stale = false;
+  for (const file of files) {
+    if (deeper(file)) continue;
+    const asked = resolve(root, file);
+    if (!existsSync(asked)) {
+      if (sums !== undefined && (sums.get(file) ?? SEEN) !== SEEN) stale = true; // a file the index read is gone
+      continue;
+    }
+    const path = realpathSync(asked); // a link that leaves the repository is not followed
+    if (!path.startsWith(inside) || !statSync(path).isFile()) continue;
+    const raw = readFileSync(path);
+    if (sums === undefined) newest = Math.max(newest, statSync(path).mtimeMs);
+    else if (sums.get(file) !== digest(raw)) stale = true;
+    texts[file] = raw.toString("utf8").replace(/\r\n?/g, "\n");
+  }
+  if (sums !== undefined && !stale) { // a file of its languages that neither the index nor its digests know: come since
+    const known = new Set([...files, ...sums.keys()]);
+    stale = candidates(root, files).some((f) => !known.has(f) && !deeper(f));
+  }
+  if (stale || (sums === undefined && newest > statSync(index).mtimeMs)) return `${name}: ${INDEX} is older than the code; write it again`;
+  return { index: data, source: JSON.stringify({ prefix: prefix(root, roots), texts, held }) };
+}
+
+/** Writes the digests of the files the index read, once the indexer is done; and SEEN for each file of
+ *  its languages it did not read, so that only a file come since makes the index old. */
+export function writeSum(root: string): void {
+  let files: string[];
+  try { files = JSON.parse(core().codeFiles(readFileSync(join(root, INDEX)))); } catch { return; }
+  const inside = realpathSync(root) + sep;
+  const lines: string[] = [];
+  for (const file of [...files].sort()) {
+    const path = resolve(root, file);
+    if (existsSync(path) && realpathSync(path).startsWith(inside) && statSync(path).isFile()) lines.push(`${digest(readFileSync(path))}  ${file}\n`);
+  }
+  const read = new Set(files);
+  for (const file of candidates(root, files)) if (!read.has(file)) lines.push(`${SEEN}  ${file}\n`);
+  writeFileSync(join(root, SUM), lines.join(""));
+}
+
 /** Reads each repository's index. Returns the functions' keys, by token, for this screen only; and what could not be
  *  read, in words. */
 export function readCode(ledger: CoreLedger, roots: string[]): { names: Map<string, string>; unread: string[] } {
   const names = new Map<string, string>();
   const unread: string[] = [];
   for (const root of roots) {
-    const index = join(root, INDEX);
-    const name = basename(root);
-    if (!existsSync(index)) { unread.push(`${name}: no ${INDEX}, so what nothing reaches is not known`); continue; }
-    const data = readFileSync(index);
-    const texts: Record<string, string> = {};
-    let newest = 0;
-    let files: string[];
+    const got = source(root, roots);
+    if (typeof got === "string") { unread.push(got); continue; }
     try {
-      files = JSON.parse(core().codeFiles(data));
+      const read = JSON.parse(ledger.readCode(got.index, got.source)) as Record<string, string>;
+      for (const [token, key] of Object.entries(read)) names.set(token, key);
     } catch (refused) {
-      unread.push(`${name}: ${INDEX} is refused (${refused instanceof Error ? refused.message : String(refused)})`);
-      continue;
+      unread.push(`${basename(root)}: ${INDEX} is refused (${refused instanceof Error ? refused.message : String(refused)})`);
     }
-    const inside = realpathSync(root) + sep;
-    const sums = readSum(root);
-    let stale = false;
-    for (const file of files) {
-      const asked = resolve(root, file);
-      if (!existsSync(asked)) {
-        if (sums !== undefined && (sums.get(file) ?? SEEN) !== SEEN) stale = true; // a file the index read is gone
-        continue;
-      }
-      const path = realpathSync(asked); // a link that leaves the repository is not followed
-      if (!path.startsWith(inside) || !statSync(path).isFile()) continue;
-      const raw = readFileSync(path);
-      if (sums === undefined) newest = Math.max(newest, statSync(path).mtimeMs);
-      else if (sums.get(file) !== digest(raw)) stale = true;
-      texts[file] = raw.toString("utf8");
-    }
-    if (sums !== undefined && !stale) { // a file of its languages that neither the index nor its digests know: come since
-      const known = new Set([...files, ...sums.keys()]);
-      stale = candidates(root, files).some((f) => !known.has(f));
-    }
-    if (stale || (sums === undefined && newest > statSync(index).mtimeMs)) { unread.push(`${name}: ${INDEX} is older than the code; write it again`); continue; }
-    if (Object.keys(texts).some((f) => f.endsWith(".py"))) unread.push(`${name}: its Python functions are read by the Python package`);
-    let read: unknown;
-    try {
-      read = JSON.parse(ledger.readCode(data, JSON.stringify({ prefix: prefix(root, roots), texts })));
-    } catch (refused) {
-      unread.push(`${name}: ${INDEX} is refused (${refused instanceof Error ? refused.message : String(refused)})`);
-      continue;
-    }
-    for (const [token, key] of Object.entries(read as Record<string, string>)) names.set(token, key);
   }
   return { names, unread };
 }

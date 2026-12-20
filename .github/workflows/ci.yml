@@ -59,6 +59,29 @@ jobs:
         working-directory: python
         run: for t in test_client test_login test_post test_traces; do python -X utf8 $t.py || exit 1; done
 
+  # `risen-learning map` reads a project of each language, on each system
+  map:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc  # Rust
+        with:
+          toolchain: "1.100.1"
+          components: rust-analyzer, rust-src
+      - name: The readers of code, in a project of each language
+        run: cargo test --locked -p risen-learning-core --test programs -- --ignored
+      - name: The command, in Rust
+        run: cargo test --locked -p risen-learning --test project
+
   native-rust-examples:
     strategy:
       fail-fast: false

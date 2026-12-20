@@ -300,17 +300,10 @@ pub(crate) fn system_open(url: &str) {
     if !has_display() {
         return;
     }
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
-    };
+    let Some((opener, before)) = risen_learning_core::programs::opener() else { return };
+    let mut cmd = std::process::Command::new(opener);
     use std::process::Stdio;
-    let _ = cmd.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let _ = cmd.args(before).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
 /// RFC 8628: a code to type on the dieidos page, then the poll — its interval kept, slowed when asked. `client_id`: the
@@ -360,21 +353,19 @@ fn random(n: usize) -> Result<String, Error> {
 /// The system's own browser, by its command; the address is said too, in case none opens.
 pub fn open_in_browser(url: &str) {
     println!("Open {url}");
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
-    };
-    let _ = cmd.arg(url).spawn();
+    let Some((opener, before)) = risen_learning_core::programs::opener() else { return };
+    let mut cmd = std::process::Command::new(opener);
+    let _ = cmd.args(before).arg(url).spawn();
 }
 
 /// RFC 8252 §7.3: the consent page in the browser, its answer on the local loopback; PKCE S256. `client_id`: the
 /// public client to sign in as; `None`, as `fixed_client_id` says — never a registration.
 pub fn browser_login(meta: &Value, open_url: &dyn Fn(&str), timeout: Duration, client_id: Option<&str>) -> Result<Tokens, Error> {
+    browser_scoped(meta, open_url, timeout, client_id, SCOPES)
+}
+
+pub(crate) fn browser_scoped(meta: &Value, open_url: &dyn Fn(&str), timeout: Duration, client_id: Option<&str>,
+    scope: &str) -> Result<Tokens, Error> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| err("LOOPBACK", e.to_string()))?;
     let redirect = format!("http://127.0.0.1:{}/callback", listener.local_addr().map_err(|e| err("LOOPBACK", e.to_string()))?.port());
     let client_id = fixed_client_id(client_id);
@@ -385,7 +376,7 @@ pub fn browser_login(meta: &Value, open_url: &dyn Fn(&str), timeout: Duration, c
         .map_err(|e| err("DISCOVERY", e.to_string()))?;
     let resource = meta["resource"].as_str();
     url.query_pairs_mut().extend_pairs(with_resource(&[("client_id", client_id.as_str()), ("redirect_uri", &redirect),
-        ("response_type", "code"), ("code_challenge", &challenge), ("code_challenge_method", "S256"), ("scope", SCOPES),
+        ("response_type", "code"), ("code_challenge", &challenge), ("code_challenge_method", "S256"), ("scope", scope),
         ("state", &state)], resource));
     listener.set_nonblocking(true).map_err(|e| err("LOOPBACK", e.to_string()))?;
     open_url(url.as_str());
@@ -408,12 +399,24 @@ pub fn browser_login(meta: &Value, open_url: &dyn Fn(&str), timeout: Duration, c
     let got = url::Url::parse(&format!("http://127.0.0.1{path}")).map_err(|e| err("LOOPBACK", e.to_string()))?;
     let q = |k: &str| got.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
     let code = match (q("state"), q("code")) {
-        (Some(s), Some(c)) if s == state => c,
+        (Some(s), Some(c)) if s == state && !c.is_empty() && q("error").is_none()
+            && (scope == SCOPES || q("iss").as_deref() == meta["issuer"].as_str()) => c,
         _ => return Err(err(&q("error").unwrap_or_else(|| "access_denied".into()), "the consent did not come back")),
     };
     let token_endpoint = meta["token_endpoint"].as_str().unwrap_or_default();
-    let a = form(token_endpoint, &with_resource(&[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &redirect),
-        ("client_id", &client_id), ("code_verifier", &verifier)], resource))?;
+    let fields = with_resource(&[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &redirect),
+        ("client_id", &client_id), ("code_verifier", &verifier)], resource);
+    let response = agent().post(token_endpoint).timeout(crate::within_due(Duration::from_secs(30))?)
+        .set("Accept", "application/json").send_form(&fields);
+    let (status, a) = answer_with_status(response, token_endpoint)?;
+    if scope != SCOPES {
+        if status != 200 || a.get("error").is_some()
+            || !crate::application_permissions::granted(scope, a["scope"].as_str())
+            || !a["token_type"].as_str().unwrap_or_default().eq_ignore_ascii_case("bearer")
+            || a["access_token"].as_str().unwrap_or_default().is_empty() {
+            return Err(err("invalid_scope", "Application permissions were not granted"));
+        }
+    }
     tokens(token_endpoint, &client_id, &a, resource, None)
 }
 
@@ -426,6 +429,13 @@ const REFUSED: &str = "invalid_grant";
 /// True when the door refused the refresh token itself: never on a cut, a 5xx, a timeout or an unreadable answer.
 pub(crate) fn refused_by_the_door(e: &Error) -> bool {
     e.code == REFUSED
+}
+
+/// The sign-in of this refresh token ended at the door (RFC 7009); false when it names no address for it, or refuses.
+pub(crate) fn revoked(meta: &Value, client_id: &str, refresh: &str) -> bool {
+    let Some(url) = meta["revocation_endpoint"].as_str() else { return false };
+    let fields = [("token", refresh), ("token_type_hint", "refresh_token"), ("client_id", client_id)];
+    agent().post(url).timeout(Duration::from_secs(10)).send_form(&fields).is_ok_and(|r| r.status() == 200)
 }
 
 pub fn renewed(t: &Tokens) -> Result<Tokens, Error> {

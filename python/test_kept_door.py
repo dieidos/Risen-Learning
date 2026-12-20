@@ -98,16 +98,6 @@ def test_the_kept_door_is_not_tried_again_after_a_logout(monkeypatch):
 
 # ── C9: a post keeps the sign-in ─────────────────────────────────────────────────────────────────────────────────────
 
-def test_with_a_post_here_there_is_no_kept_door(chain, monkeypatch):
-    from risen_learning import post
-
-    endpoint = "https://door.example"
-    _keep(chain, endpoint, "r0", "a0")
-    monkeypatch.setattr(post, "find_for", lambda choice: (None, "NOT_USED") if choice is False else (object(), None))
-    monkeypatch.setattr(oauth, "discover", lambda e: pytest.fail("the network, with a post here"))
-    assert client_module._kept_client(endpoint) is None
-
-
 # ── C10: the real `_kept_client` ─────────────────────────────────────────────────────────────────────────────────────
 
 def test_the_kept_client_takes_the_kept_access_token_and_asks_nothing(chain, monkeypatch):

@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None, *, say=None, open_url=None) -> int:
     login.add_argument("endpoint", nargs="?", default=None,
                        help=f"the address of the SDK's door (default: RISEN_LEARNING_URL, else {DEFAULT_ENDPOINT})")
     login.add_argument("--browser", action="store_true", help="the browser and the local loopback, not a code to type")
-    logout = sub.add_parser("logout", help="erase the kept sign-in (the post's, or the secure store's)")
+    logout = sub.add_parser("logout", help="erase the sign-in kept on this computer, and end it at the service")
     logout.add_argument("endpoint", nargs="?", default=None,
                         help=f"the address of the SDK's door (default: RISEN_LEARNING_URL, else {DEFAULT_ENDPOINT})")
     drawn = sub.add_parser("map", help="the Map of a project folder: every repository in it, the doors the code "
@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None, *, say=None, open_url=None) -> int:
     if a.command == "logout":
         try:
             erased = Client(endpoint=a.endpoint).logout()
-        except LoginError as e:  # DOOR_REFUSED: RISEN_LEARNING_URL names no door
+        except (LoginError, RisenLearningError) as e:  # DOOR_REFUSED: RISEN_LEARNING_URL names no door; what may still be kept, named
             print(f"{e}", file=sys.stderr)
             return 1
         say("Signed out: the kept sign-in is erased." if erased else "No sign-in was kept here.")

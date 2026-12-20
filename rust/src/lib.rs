@@ -26,6 +26,7 @@ pub mod dd;
 /// The probes: a value's salted fingerprint and its shape, by the core every language shares (`core`).
 pub mod probe;
 /// `use_idea`: a probe on a function, and the session its passages are written in.
+mod approvals;
 mod code;
 pub mod ideas;
 /// `use_choice`: the passage to cooperation — the raised hand, the held function, the Choices that wait.
@@ -38,8 +39,13 @@ pub use ideas::{use_idea, Board, Held};
 pub use mapping::{use_map, Simulation};
 /// What a door reaches, in a build instrumented for coverage (feature `observe`).
 mod observe;
+mod code_roots;
+mod map_lines;
+#[doc(hidden)] // the command's own (`src/bin/risen-learning.rs`), not a word of the SDK
+pub mod project;
 /// Signing in to a cabinet: the same OAuth as the connector of mcp.dieidos.io (`Client::login`).
 pub mod oauth;
+mod application_permissions;
 /// A firm's Traces in codes — `Client::traces`, the lines as records, columns or CSV.
 pub mod traces;
 /// The person's post on this computer: the store's bytes, the token, the lexicon and the receipts kept there.
@@ -50,6 +56,7 @@ pub mod held_lanes;
 mod held_wire;
 // without a post, the sign-in kept in the secure store
 pub mod kept_sign_in;
+mod sign_in_at_post;
 /// The data scientists' door: a trail, twelve parameters, no Verb and no Idea.
 mod async_client;
 pub use async_client::{AsyncClient, AsyncTrail};
@@ -81,6 +88,8 @@ impl std::error::Error for Error {}
 
 /// The message of a TOO_FAST from an HTTP 429; the seconds the door asks to wait follow it, when it says so.
 const TOO_MANY_CALLS: &str = "429: too many calls";
+/// Whatever `Retry-After` says: one wait is never longer.
+const LONGEST_WAIT: Duration = Duration::from_secs(65);
 
 impl Error {
     /// For TOO_FAST from an HTTP 429: the wait the door asks for (`Retry-After`), when it says so.
@@ -172,10 +181,37 @@ pub struct Client {
     pub last_usage: RefCell<Option<Value>>,
     held_at: RefCell<PostSlot>, // the person's post on this computer
     kept: RefCell<Option<Box<dyn kept_sign_in::SignInKeychain + Send>>>, // without a post, the secure store
-    from_store: Cell<bool>, // the sign-in was read from that store or kept there: its entry gone, a `logout`
+    place: Cell<Place>,
+    post_from: RefCell<PostSlot>, // where the post is looked for again, once it was absent (a restart)
+    spent: RefCell<std::collections::HashSet<String>>, // the refresh tokens this client used: never taken back from the post
+}
+
+/// Where this client's sign-in is kept.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Application,
+    /// In this process's memory alone.
+    Memory,
+    /// In memory, the secure store having refused it: tried again at each renewal.
+    Refused,
+    /// Read from the secure store or kept there: its entry gone, a `logout`.
+    Store,
+    /// At the dieidos NodeHost of this computer.
+    Post,
+}
+
+/// Whether a sign-in may be kept on this machine: read here alone, nothing asked. Where a NodeHost is installed, only the
+/// Client it makes can tell: it keeps the sign-in, never the secure store.
+pub(crate) fn sign_in_here(endpoint: &str) -> bool {
+    match post::named() {
+        None => false,
+        Some(true) => true,
+        Some(false) => kept_sign_in::held(&kept_sign_in::SystemSignInKeychain, endpoint, &oauth::fixed_client_id(None)),
+    }
 }
 
 /// Where a client stands with the post of this computer.
+#[derive(Clone)]
 enum PostSlot {
     /// Not looked for yet: the shared configuration at this path, else `post::config_path()`.
     Look(Option<std::path::PathBuf>),
@@ -225,6 +261,20 @@ pub fn door(endpoint: Option<&str>) -> Result<String, Error> {
 }
 
 impl Client {
+    /// Fresh browser sign-in for a registered application. Access stays in memory.
+    pub fn login_application(client_id: &str, additional_scopes: &[&str], endpoint: Option<&str>) -> Result<Self, Error> {
+        let scope = application_permissions::requested(oauth::SCOPES, client_id, additional_scopes)
+            .ok_or_else(|| err("invalid_scope", "Invalid application client or permissions"))?;
+        let target = door(endpoint)?;
+        let meta = oauth::discover(&target)?;
+        let tokens = oauth::browser_scoped(&meta, &oauth::open_in_browser, Duration::from_secs(300), Some(client_id), &scope)?;
+        let mut client = Self::new(Some(tokens.access), Some(&target)).context("personal").no_post();
+        client.place.set(Place::Application);
+        client.held.disabled = true;
+        approvals::person_changed();
+        Ok(client)
+    }
+
     /// `token`: the access token of your sign-in, the one `Client::login` holds; `endpoint`: the door's address
     /// (`RISEN_LEARNING_URL`, else `DEFAULT_ENDPOINT`, when `None`). A `RISEN_LEARNING_URL` that names no door is
     /// refused by name (`DOOR_REFUSED`) at the first call, before anything is sent.
@@ -254,7 +304,9 @@ impl Client {
             last_usage: RefCell::new(None),
             held_at: RefCell::new(PostSlot::Look(None)),
             kept: RefCell::new(None),
-            from_store: Cell::new(false),
+            place: Cell::new(Place::Memory),
+            post_from: RefCell::new(PostSlot::Look(None)),
+            spent: RefCell::default(),
         }
     }
 
@@ -273,13 +325,14 @@ impl Client {
         Self::login_as(endpoint, device, None, say, open_url)
     }
     /// `login_with`, as the public client `client_id`, else `RISEN_LEARNING_CLIENT_ID`, else `oauth::DEFAULT_CLIENT_ID`
-    /// (`risen-learning-personal`); never a registration. Without a post, the sign-in kept in the secure store
-    /// (feature `secure-store`) is found first and a sign-in is asked only when none is kept.
+    /// (`risen-learning-personal`); never a registration. The sign-in kept on this computer — by the
+    /// dieidos NodeHost when it is installed here, else in the secure store (feature `secure-store`) — is found first and
+    /// a sign-in is asked only when none is kept.
     pub fn login_as(endpoint: Option<&str>, device: Option<bool>, client_id: Option<&str>, say: &dyn Fn(&str), open_url: &dyn Fn(&str))
         -> Result<Self, Error> {
         Self::login_kept(endpoint, device, client_id, say, open_url, Some(Box::new(kept_sign_in::SystemSignInKeychain)))
     }
-    /// The Client of the sign-in kept in this machine's secure store for the door, renewed by its
+    /// The Client of the sign-in kept on this machine for the door, renewed by its
     /// refresh token if it must be; `Ok(None)` when none is kept or the door refuses it. Never a code to type, never a
     /// page opened: this is no sign-in, only the one kept. For `use_map()`'s door alone: not in the SDK's words.
     pub(crate) fn kept(endpoint: Option<&str>) -> Result<Option<Self>, Error> {
@@ -289,11 +342,15 @@ impl Client {
     /// `kept`, with this secure store and this Client to look for a post with (the suites stand in for both).
     fn kept_in(chain: Box<dyn kept_sign_in::SignInKeychain + Send>, here: Self, endpoint: &str) -> Result<Option<Self>, Error> {
         let client_id = oauth::fixed_client_id(None);
-        if !kept_sign_in::held(chain.as_ref(), endpoint, &client_id) {
-            return Ok(None);
-        }
         if here.local_post().is_some() {
-            return Ok(None); // with a post here, the post keeps the sign-in, never the store
+            // the post keeps the sign-in, never the store; ended, its first call renews it
+            let Some((t, _)) = sign_in_at_post::found(&here, &client_id, &oauth::discover(endpoint)?)? else { return Ok(None) };
+            *here.kept.borrow_mut() = Some(chain);
+            here.signed(t, Place::Post);
+            return Ok(Some(here));
+        }
+        if here.post_silent() || !kept_sign_in::held(chain.as_ref(), endpoint, &client_id) {
+            return Ok(None);
         }
         let meta = oauth::discover(endpoint)?;
         let mut found = kept_sign_in::load(chain.as_ref(), endpoint, &client_id, &meta);
@@ -303,11 +360,15 @@ impl Client {
         }
         let Some(t) = found else { return Ok(None) };
         let client = Self::new(None, Some(endpoint));
-        *client.access_token.borrow_mut() = Some(t.access.clone());
-        *client.tokens.borrow_mut() = Some(t);
         *client.kept.borrow_mut() = Some(chain);
-        client.from_store.set(true);
+        client.signed(t, Place::Store);
         Ok(Some(client))
+    }
+    /// These tokens serve this client from now on, kept at `place`.
+    fn signed(&self, tokens: oauth::Tokens, place: Place) {
+        *self.access_token.borrow_mut() = Some(tokens.access.clone());
+        *self.tokens.borrow_mut() = Some(tokens);
+        self.place.set(place);
     }
     /// Signed in: tokens held (a renewal that met a `logout` leaves none, C4).
     pub(crate) fn signed_in(&self) -> bool {
@@ -319,19 +380,37 @@ impl Client {
         open_url: &dyn Fn(&str), keychain: Option<Box<dyn kept_sign_in::SignInKeychain + Send>>) -> Result<Self, Error> {
         let endpoint = door(endpoint)?;
         let endpoint = endpoint.as_str();
-        let client_id = oauth::fixed_client_id(client_id);
-        let client = Self::new(None, Some(endpoint));
-        let chain = if client.local_post().is_none() {
-            keychain.filter(|c| kept_sign_in::available(c.as_ref()))
-        } else {
-            None
-        };
+        Self::new(None, Some(endpoint)).login_here(device, &oauth::fixed_client_id(client_id), say, open_url, keychain)
+    }
+    /// `login_kept`, with this Client to look for a post with (the suites stand in for it).
+    fn login_here(self, device: Option<bool>, client_id: &str, say: &dyn Fn(&str), open_url: &dyn Fn(&str),
+        keychain: Option<Box<dyn kept_sign_in::SignInKeychain + Send>>) -> Result<Self, Error> {
+        let client = self;
+        let endpoint = client.endpoint();
+        let endpoint = endpoint.as_str();
+        let post = client.local_post().is_some();
+        let silent = client.post_silent(); // the post's to keep: never in the secure store in its place
+        *client.kept.borrow_mut() = keychain.filter(|c| kept_sign_in::available(c.as_ref()));
+        let has_chain = !post && !silent && client.kept.borrow().is_some();
         let meta = oauth::discover(endpoint)?; // the renewal goes where the door says, never where an entry says
-        let mut found = chain.as_ref().and_then(|c| kept_sign_in::load(c.as_ref(), endpoint, &client_id, &meta));
-        if let (Some(t), Some(c)) = (found.as_ref().filter(|t| t.access.is_empty()), chain.as_ref()) {
-            // kept by its refresh token alone: renewed now, and kept again — once on this machine: another process may
-            // renew the same entry at the same moment
-            found = match kept_sign_in::renewed_kept_from_store(c.as_ref(), endpoint, t, oauth::renewed) {
+        let (mut found, ended) = if post {
+            sign_in_at_post::found(&client, client_id, &meta)?.map_or((None, false), |(t, ended)| (Some(t), ended))
+        } else if has_chain {
+            let t = client.kept.borrow().as_ref().and_then(|c| kept_sign_in::load(c.as_ref(), endpoint, client_id, &meta));
+            let ended = t.as_ref().is_some_and(|t| t.access.is_empty()); // kept by its refresh token alone
+            (t, ended)
+        } else {
+            (None, false)
+        };
+        if let Some(t) = found.as_ref().filter(|_| ended) {
+            // renewed now, and kept again — once on this machine: another process may renew the same entry at the same moment
+            let renewed = if post {
+                sign_in_at_post::renewed(&client, t)
+            } else {
+                let kept = client.kept.borrow();
+                kept_sign_in::renewed_kept_from_store(kept.as_ref().expect("a secure store").as_ref(), endpoint, t, oauth::renewed)
+            };
+            found = match renewed {
                 Ok(t) => t, // `None`: erased meanwhile (a `logout`), asked anew below
                 Err(e) => {
                     if oauth::refused_by_the_door(&e) {
@@ -345,32 +424,29 @@ impl Client {
             };
         }
         if let Some(t) = found {
-            *client.access_token.borrow_mut() = Some(t.access.clone());
-            *client.tokens.borrow_mut() = Some(t);
-            *client.kept.borrow_mut() = chain;
-            client.from_store.set(true);
+            client.signed(t, if post { Place::Post } else { Place::Store });
+            if post {
+                say(ENGINE_SENDS); // found without a code to type: what leaves with it is said all the same
+            }
             return Ok(client); // the kept sign-in: renewed by its refresh token at the first refusal
         }
         if oauth::door_origin(endpoint) != oauth::door_origin(DEFAULT_ENDPOINT) {
             say(&format!("service: {}", oauth::door_origin(endpoint))); // where the person signs in, said with the code
         }
         let tokens = if device.unwrap_or(true) {
-            oauth::device_login_opening(&meta, say, open_url, Some(&client_id))?
+            oauth::device_login_opening(&meta, say, open_url, Some(client_id))?
         } else {
-            oauth::browser_login(&meta, open_url, Duration::from_secs(300), Some(&client_id))?
+            oauth::browser_login(&meta, open_url, Duration::from_secs(300), Some(client_id))?
         };
-        *client.access_token.borrow_mut() = Some(tokens.access.clone());
-        *client.tokens.borrow_mut() = Some(tokens);
-        let no_post = client.post_absent().is_some();
-        let has_chain = chain.is_some();
-        *client.kept.borrow_mut() = chain;
+        approvals::person_changed(); // no yes read for who was signed in before
+        client.signed(tokens, if post { Place::Post } else if has_chain { Place::Refused } else { Place::Memory });
         // with a post here, the token is kept there; without one, in the secure store; without either, in memory
-        let kept_here = client.keep_token()?;
-        client.from_store.set(kept_here.as_ref().is_some_and(|k| k["kept"] == "keychain"));
-        if client.from_store.get() {
+        client.keep_token()?;
+        if matches!(client.place.get(), Place::Post | Place::Store) {
             say(ENGINE_SENDS); // the gesture says, once, what will leave with it
-        }
-        if kept_here.is_none() && no_post {
+        } else if silent {
+            say(sign_in_at_post::NOT_ANSWERING);
+        } else {
             let fits = client.tokens.borrow().as_ref().is_some_and(kept_sign_in::fits);
             say(if has_chain && !fits {
                 "The sign-in is too long for the secure store: it stays in this process's memory."
@@ -411,7 +487,7 @@ impl Client {
     /// where this client's personal paths are held (the secure store and `~/.risen-learning/lanes` by
     /// default; stand-ins in tests).
     pub fn held_lanes(mut self, held: held_lanes::HeldLanes) -> Self {
-        self.held = held;
+        if self.place.get() != Place::Application { self.held = held; }
         self
     }
     /// The context each path's request carries, if any.
@@ -549,18 +625,32 @@ impl Client {
     // ── the post on this computer (NODEHOST-PERSONNEL § 11.5) ─────────────────────────────────
     /// Keep things at this post (`post::Post::find`), not at the one this computer names.
     pub fn with_post(self, post: post::Post) -> Self {
-        *self.held_at.borrow_mut() = PostSlot::Given(post);
-        self
+        self.looking_at(PostSlot::Given(post))
     }
     /// Look for the post in the shared configuration at `path` (in place of `DIEIDOS_DESKTOP_CONFIG`).
     pub fn post_config(self, path: impl Into<std::path::PathBuf>) -> Self {
-        *self.held_at.borrow_mut() = PostSlot::Look(Some(path.into()));
-        self
+        self.looking_at(PostSlot::Look(Some(path.into())))
     }
     /// Never keep anything at a post: the default (the sealed bytes come back, the token stays in memory).
     pub fn no_post(self) -> Self {
-        *self.held_at.borrow_mut() = PostSlot::Absent("NOT_USED".into());
+        self.looking_at(PostSlot::Absent("NOT_USED".into()))
+    }
+    fn looking_at(self, slot: PostSlot) -> Self {
+        if self.place.get() == Place::Application { return self; }
+        *self.post_from.borrow_mut() = slot.clone();
+        *self.held_at.borrow_mut() = slot;
         self
+    }
+    /// The post, looked for again if it was absent (a restart); why, when it is still.
+    pub(crate) fn post_now(&self) -> Result<post::Post, String> {
+        if matches!(&*self.held_at.borrow(), PostSlot::Absent(_)) {
+            *self.held_at.borrow_mut() = self.post_from.borrow().clone();
+        }
+        self.local_post().ok_or_else(|| self.post_absent().unwrap_or_default())
+    }
+    /// A NodeHost is installed here and does not answer now.
+    fn post_silent(&self) -> bool {
+        self.post_absent().is_some_and(|why| post::SILENT.contains(&why.as_str()))
     }
     /// The post of this computer, found on first use (its `health`), or `None`. A post not yet claimed is said once on
     /// stderr (sign in from the dieidos icon), then it is as no post.
@@ -612,11 +702,7 @@ impl Client {
                 }
                 Err(e) if e.code == "TOKEN_REFUSED" && attempt == 0 && route != "token/put"
                     && self.tokens.borrow().as_ref().is_some_and(|t| t.refresh.is_some()) => {
-                    let t = oauth::renewed(self.tokens.borrow().as_ref().unwrap()).map_err(|_| e)?;
-                    *self.access_token.borrow_mut() = Some(t.access.clone());
-                    *self.tokens.borrow_mut() = Some(t);
-                    self.initialized.set(false);
-                    self.keep_token()?;
+                    self.renew().map_err(|_| e)?; // under the lock when the post keeps the sign-in
                 }
                 Err(e) => return Err(e),
             }
@@ -626,65 +712,79 @@ impl Client {
     /// A route that lives at a post alone: `POST_ABSENT` without one.
     fn at_post(&self, route: &str, body: Value) -> Result<Value, Error> {
         self.held(route, body)?.ok_or_else(|| err("POST_ABSENT", format!(
-            "this lives at a post, and there is none here ({})", self.post_absent().unwrap_or_default())))
+            "dieidos NodeHost keeps this, and there is none here ({})", self.post_absent().unwrap_or_default())))
     }
-    /// `token/put` of the signed-in tokens at the post; without a post, the system keychain: `{"kept": "keychain"}`; `None` when neither keeps it (memory only).
-    fn keep_token(&self) -> Result<Option<Value>, Error> {
-        let Some(t) = self.tokens.borrow().clone() else { return Ok(None) };
-        let mut body = json!({"access_token": t.access});
-        if let Some(r) = &t.refresh {
-            body["refresh_token"] = json!(r);
+    /// The signed-in tokens kept at the post; without a post, in the secure store; in memory alone
+    /// when neither keeps them.
+    fn keep_token(&self) -> Result<(), Error> {
+        let Some(t) = self.tokens.borrow().clone() else { return Ok(()) };
+        if self.place.get() == Place::Post {
+            return sign_in_at_post::keep(self, &t);
         }
-        if let Some(v) = self.held("token/put", body)? {
-            return Ok(Some(v));
-        }
-        let endpoint = self.endpoint();
-        Ok(self.kept.borrow().as_ref()
-            .filter(|c| kept_sign_in::save(c.as_ref(), &endpoint, &t))
-            .map(|_| json!({"kept": "keychain"})))
-    }
-    /// The door's address, as given to `new` (without its `/mcp`).
-    fn endpoint(&self) -> String {
-        self.url.trim_end_matches("/mcp").to_string()
-    }
-    /// Forget the sign-in: the tokens leave memory and, with a post, the post (`token/delete`); without one, the
-    /// keychain that kept it. True if it held one.
-    pub fn logout(&self) -> Result<bool, Error> {
-        let signed = self.tokens.borrow_mut().take();
-        if let Some(c) = self.kept.borrow_mut().take() {
-            let client_id = signed.map_or_else(|| oauth::fixed_client_id(None), |t| t.client_id);
-            if kept_sign_in::erase(c.as_ref(), &self.endpoint(), &client_id) {
-                *self.access_token.borrow_mut() = None;
-                self.initialized.set(false);
-                return Ok(true);
+        if self.place.get() == Place::Refused {
+            let endpoint = self.endpoint();
+            if self.kept.borrow().as_ref().is_some_and(|c| kept_sign_in::save(c.as_ref(), &endpoint, &t)) {
+                self.place.set(Place::Store);
             }
         }
+        Ok(())
+    }
+    /// The door's address, as given to `new` (without its `/mcp`).
+    pub(crate) fn endpoint(&self) -> String {
+        self.url.trim_end_matches("/mcp").to_string()
+    }
+    /// Forget the sign-in: it leaves memory, the post and the secure store, and ends at the door. True if the post or the
+    /// secure store held one; `LOGOUT_INCOMPLETE` when one of them may still keep it.
+    pub fn logout(&self) -> Result<bool, Error> {
+        let mine = self.tokens.borrow_mut().take();
+        self.forget_in_memory();
+        if self.place.get() == Place::Application { return Ok(false); }
+        let held = sign_in_at_post::forget(self, mine);
+        approvals::person_changed(); // an answer read meanwhile does not serve either
+        held
+    }
+    /// `logout` of the sign-in kept on this computer for the door, without signing in first (the command line's).
+    pub(crate) fn sign_out(endpoint: Option<&str>) -> Result<bool, Error> {
+        let client = Self::new(None, Some(&door(endpoint)?));
+        *client.kept.borrow_mut() = Some(Box::new(kept_sign_in::SystemSignInKeychain));
+        client.logout()
+    }
+    fn forget_in_memory(&self) {
+        *self.tokens.borrow_mut() = None;
         *self.access_token.borrow_mut() = None;
+        *self.mcp_session.borrow_mut() = None;
         self.initialized.set(false);
-        let Some(p) = self.local_post() else { return Ok(false) };
-        Ok(match p.call("token/delete", &json!({}), None)? {
-            post::Outcome::Answer(v) => v["deleted"] == true,
-            post::Outcome::Absent(_) => false,
-        })
+        approvals::person_changed();
     }
     /// The sign-in the post keeps (`token/get`, the entry key alone), renewed by its refresh token when the access token
     /// has expired; the context is `personal`. `endpoint`: `DEFAULT_ENDPOINT` when `None`; `post`: the one this computer names when
     /// `None`. `POST_ABSENT` without a post; `TOKEN_ABSENT` when it keeps none — then sign in (`Client::login`).
     pub fn resume(endpoint: Option<&str>, post: Option<post::Post>) -> Result<Self, Error> {
+        Self::resume_in(Box::new(kept_sign_in::SystemSignInKeychain), endpoint, post)
+    }
+    /// `resume`, with this secure store for `logout` to empty too (the suites stand in for it).
+    fn resume_in(chain: Box<dyn kept_sign_in::SignInKeychain + Send>, endpoint: Option<&str>, post: Option<post::Post>) -> Result<Self, Error> {
         let endpoint = door(endpoint)?;
         let endpoint = endpoint.as_str();
+        let absent = |why: String| err("POST_ABSENT", if post::SILENT.contains(&why.as_str()) {
+            format!("dieidos NodeHost does not answer ({why}): start it, then try again")
+        } else {
+            format!("no dieidos NodeHost on this computer ({why}): sign in (Client::login)")
+        });
         let p = match post {
             Some(p) => p,
-            None => post::Post::find(None).map_err(|why| err("POST_ABSENT", format!("no post on this computer ({why}): sign in (Client::login)")))?,
+            None => post::Post::find(None).map_err(absent)?,
         };
         let kept = match p.call("token/get", &json!({}), None)? {
             post::Outcome::Answer(v) => v,
-            post::Outcome::Absent(why) => return Err(err("POST_ABSENT", format!("no post on this computer ({why}): sign in (Client::login)"))),
+            post::Outcome::Absent(why) => return Err(absent(why)),
         };
         let access = kept["access_token"].as_str().unwrap_or_default().to_string();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
         let expired = kept["expires_at"].as_f64().unwrap_or(0.0) <= now + 30.0;
         let client = Self::new(Some(access.clone()), Some(endpoint)).context("personal").with_post(p);
+        client.place.set(Place::Post);
+        *client.kept.borrow_mut() = Some(chain);
         if let Some(refresh) = kept["refresh_token"].as_str() {
             match oauth::discover(endpoint) {
                 Ok(meta) => {
@@ -701,10 +801,9 @@ impl Client {
         }
         if expired {
             let t = client.tokens.borrow().clone().ok_or_else(|| err("UNAUTHORIZED", "the kept sign-in has expired: sign in again"))?;
-            let t = oauth::renewed(&t).map_err(|_| err("UNAUTHORIZED", "the kept sign-in has ended: sign in again"))?;
-            *client.access_token.borrow_mut() = Some(t.access.clone());
-            *client.tokens.borrow_mut() = Some(t);
-            client.keep_token()?;
+            let ended = || err("UNAUTHORIZED", "the kept sign-in has ended: sign in again");
+            let t = sign_in_at_post::renewed(&client, &t).map_err(|e| if e.code == "POST_ABSENT" { e } else { ended() })?;
+            client.signed(t.ok_or_else(ended)?, Place::Post);
         }
         Ok(client)
     }
@@ -764,6 +863,9 @@ impl Client {
         // why, in the text alone — the door refused the refresh token (`invalid_grant`), or no answer could be
         // read (`transport`: a cut, a 5xx, a timeout); no refresh token, nothing
         let ended = |e: Error| {
+            if e.code == "POST_ABSENT" {
+                return e; // the NodeHost does not answer: nothing was spent, the sign-in has not ended
+            }
             // one rule for the erasure and for the text: the door's refusal as `refused_by_the_door` reads it
             let cause = if oauth::refused_by_the_door(&e) {
                 " (invalid_grant)"
@@ -774,31 +876,24 @@ impl Client {
             };
             err("UNAUTHORIZED", format!("the session ended{cause}: Client::login again"))
         };
-        let kept = self.kept.borrow().is_some();
-        let t = match self.kept.borrow().as_ref() {
-            Some(c) if self.from_store.get() => {
-                kept_sign_in::renewed_kept_from_store(c.as_ref(), &self.endpoint(), &current, oauth::renewed).map_err(ended)?
-            }
-            Some(c) => Some(kept_sign_in::renewed_kept(c.as_ref(), &self.endpoint(), &current, oauth::renewed).map_err(ended)?),
-            None => Some(oauth::renewed(&current).map_err(ended)?),
-        };
+        let t = match (self.place.get(), self.kept.borrow().as_ref()) {
+            (Place::Post, _) => sign_in_at_post::renewed(self, &current),
+            (Place::Store, Some(c)) => kept_sign_in::renewed_kept_from_store(c.as_ref(), &self.endpoint(), &current, oauth::renewed),
+            (Place::Refused, Some(c)) => kept_sign_in::renewed_kept(c.as_ref(), &self.endpoint(), &current, oauth::renewed).map(Some),
+            _ => oauth::renewed(&current).map(Some),
+        }.map_err(ended)?;
         let Some(t) = t else {
             // a logout on this machine: the tokens are forgotten here too, nothing else is touched
-            *self.tokens.borrow_mut() = None;
-            *self.access_token.borrow_mut() = None;
-            self.from_store.set(false);
-            self.initialized.set(false);
-            *self.mcp_session.borrow_mut() = None;
+            self.forget_in_memory();
+            self.place.set(Place::Memory);
             return Err(err("UNAUTHORIZED", "the session ended (erased on this machine): Client::login again"));
         };
+        approvals::renewed_for(&current.access, &t.access);
         *self.access_token.borrow_mut() = Some(t.access.clone());
         *self.tokens.borrow_mut() = Some(t);
         self.initialized.set(false);
         *self.mcp_session.borrow_mut() = None;
-        if kept {
-            return Ok(()); // kept already, under the lock
-        }
-        self.keep_token().map(|_| ())
+        Ok(()) // kept already, under the lock
     }
 
     /// `call`, with the result's `.aimer` resource blob when one came back (`held-wire/1`).
@@ -823,7 +918,7 @@ impl Client {
                 }
                 Err(e) if e.code == "TOO_FAST" && waits < self.max_waits => {
                     let pause = if let Some(after) = e.retry_after() {
-                        after
+                        after.min(LONGEST_WAIT)
                     } else if e.message.starts_with(TOO_MANY_CALLS) {
                         Duration::from_secs(2u64.pow(waits.min(5)).min(30))
                     } else {
@@ -1121,7 +1216,7 @@ impl Store<'_> {
     pub fn recall(&self, name: &str) -> Result<Value, Error> {
         match self.client.held("store/get", json!({"name": name}))? {
             Some(got) => self.recall_held(name, got["sealed"].as_str().unwrap_or_default()),
-            None => Err(err("AIMER_REQUIRED", "the door keeps no store and there is no post here: present the bytes `seal` handed back (recall_held)")),
+            None => Err(err("AIMER_REQUIRED", "the door keeps no store and there is no NodeHost here: present the bytes `seal` handed back (recall_held)")),
         }
     }
     /// The stores kept at the post: `[{name, size, stored_at}]` (`POST_ABSENT` without a post).
@@ -1146,7 +1241,7 @@ mod kept_client {
     use std::io::{Read, Write};
     use std::sync::Mutex;
 
-    use super::{kept_sign_in, oauth, post, Client, PostSlot};
+    use super::{kept_sign_in, oauth, Client, Place, PostSlot};
 
     #[derive(Default)]
     struct StandIn(Mutex<HashMap<String, String>>);
@@ -1203,20 +1298,11 @@ mod kept_client {
     }
 
     #[test]
-    fn with_a_post_here_there_is_no_kept_door() {
-        let endpoint = "http://127.0.0.1:9"; // nothing listens: the door is never asked
-        let here = Client::new(None, Some(endpoint));
-        *here.held_at.borrow_mut() = PostSlot::Found(post::Post::new("http://127.0.0.1:9/sdk/v1/", "key").unwrap());
-        let got = Client::kept_in(holding(endpoint, "a0"), here, endpoint).unwrap();
-        assert!(got.is_none(), "the post keeps the sign-in");
-    }
-
-    #[test]
     fn an_access_token_kept_is_its_client_and_nothing_is_asked() {
         let (endpoint, served) = discovery(2);
         let got = Client::kept_in(holding(&endpoint, "a0"), no_post(&endpoint), &endpoint).unwrap().expect("its Client");
         assert_eq!(got.access_token.borrow().as_deref(), Some("a0"));
-        assert!(got.from_store.get() && got.signed_in());
+        assert!(got.place.get() == Place::Store && got.signed_in());
         assert_eq!(served.join().unwrap(), ["/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"],
             "the discovery alone: no renewal, no sign-in asked");
     }

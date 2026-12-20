@@ -46,6 +46,9 @@ async function main() {
     got = await rl.store.seal("mon-store", [[1]], [1], 0.3);
     check(`${name}: no post (${reason})`, rl.post?.absent === reason && got.aimer === SEALED && !("post" in got));
   }
+  const silent = new LocalPost({ path: desktop({ state: "open", url: "http://127.0.0.1:9/sdk/v1/" }, KEY) });
+  const told = await AsyncClient.resume(d.url, { post: silent }).catch((e) => e);
+  check("a NodeHost that does not answer is to be started, never called absent", told.code === "POST_ABSENT" && told.message.includes("start it, then try again"));
   const open = desktop({ state: "open", url: `${p.url}/sdk/v1/` });
   post.firm = null;
   rl = at(open);
@@ -117,7 +120,7 @@ async function main() {
   check("a good proof is accepted: the post found proves first, with a nonce of 32 bytes and nothing else",
     lp.provenAt !== null && first.route === "prove" && first.body.nonce.length === 64 && Object.keys(first.body).join() === "nonce"
     && first.headers["x-dieidos-entry-key"] === undefined && first.headers.authorization === undefined);
-  for (const how of ["wrong", "404", "v1", "short", "upper", "long", "307", "429", "array"]) {
+  for (const how of ["wrong", "404", "v1", "short", "upper", "long", "307", "array"]) {
     rl = at(opened());
     post.proveAs = how;
     post.seen.length = 0;

@@ -31,16 +31,37 @@ The plugin uses `mcp.dieidos.io` for team workflows. A local question does not a
 Local Shop and Accounts handoffs work without a session. Sign in for the full online examples and to verify a receipt.
 Enter the displayed code on the dieidos page using Google or Microsoft. Browser sign-in returns to a local address.
 
-The SDK looks for your session in the system keyring. Other processes running as you on this computer can reuse it.
-Two simultaneous refreshes may require a new sign-in. Without secure storage, the session lasts only in memory. Use `logout` to clear it.
+An ordinary sign-in requests `blackboard.read` and `blackboard.write`. The SDK keeps this session in the system’s secure store, or in your dieidos NodeHost if you have one. Python, TypeScript and Rust programs running under the same user account on this computer can reuse it for the same service and client ID. Only one program renews it at a time. Without secure storage, the session lasts only in memory.
 
-**Choose a service.** The default is `https://ai.dieidos.io` with the public client `risen-learning-personal`. Override the client with `RISEN_LEARNING_CLIENT_ID`.
+To sign out, call `logout`. The SDK attempts to clear the local session and end it at the service. If the service cannot be reached, the message says so. `LOGOUT_INCOMPLETE` names what may still keep it: try again.
+
+**Approvals.** A protected call runs only after the approval service says yes. The SDK asks again after 30 seconds. If the service does not answer, the call is held. A call that has already started is not stopped. In TypeScript, call `await board.admit(fn)` to ask again.
+
+**Choose a service.** For ordinary sign-in, the default is `https://ai.dieidos.io` with the public client `risen-learning-personal`. Override the client with `RISEN_LEARNING_CLIENT_ID`.
 Set `RISEN_LEARNING_URL` to use another service. Supply a scheme, host and optional port. Use HTTPS except for local HTTP on `127.0.0.1` or `[::1]`.
 The SDK rejects invalid addresses with `DOOR_REFUSED` before connecting. Check the service address displayed at login. Each service has a separate session and local storage protected by the operating system’s secure store.
 
-**Rate limits.** A `TOO_FAST` refusal costs nothing and records nothing. The SDK waits for `Retry-After` on HTTP 429 when supplied.
+**Rate limits.** A `TOO_FAST` refusal costs nothing and records nothing. The SDK waits for `Retry-After` on HTTP 429 when supplied, 65 seconds at most.
 Otherwise it waits until the next clock second or backs off from 1 to 2, 4 and up to 30 seconds.
 After eight waits by default, it returns `TOO_FAST` with the retry delay.
+
+### Registered applications
+
+Use ordinary sign-in for the four examples. If your application needs additional permissions, first register it with the service for the intended account space. The service must allow the requested permissions for that client. You decide whether to grant the requested access.
+
+**Native applications.** Use the registered public client ID (`sdk-` followed by its assigned suffix) and pass 1 to 32 configured `app.*` names in `permissions`. The SDK adds the two Blackboard permissions. Each call opens a new consent flow in the system browser, uses PKCE with S256 and receives the callback at a local address. The SDK rejects the response if the granted permissions differ from the requested set.
+
+| Runtime | Call | Type of `permissions` |
+|---|---|---|
+| Python | `Client.login_application(client_id, permissions)` | `list[str]` or `tuple[str, ...]` |
+| Node.js | `await AsyncClient.loginApplication(clientId, permissions)` | `readonly string[]` |
+| Rust | `Client::login_application(client_id, permissions, None)?` | `&[&str]` |
+
+Pass a string for the client ID (`&str` in Rust). To choose a service, pass `endpoint=` in Python, the optional third argument in Node.js or `Some(endpoint)` instead of `None` in Rust.
+
+The native application keeps access in memory only. It cannot open your local personal journals. Your saved sign-in stays separate and does not inherit these permissions. When access expires, sign in to the application again.
+
+**Web applications.** Use the registered web client and its redirect URI on the same origin. Import `beginLogin` and `finishLogin` from `risen-learning/dist/browser/browser.js`. Call `await beginLogin({ clientId, redirectUri, additionalScopes: permissions })` and then `await finishLogin()` on return. For extended requests, the SDK checks that the granted permissions match the requested set at exchange and on each refresh. If they differ, the SDK rejects the response.
 
 ## School limits and Map errors
 
@@ -86,7 +107,23 @@ prints one line that says which file is concerned and what to do, then exits wit
 
 - `BYPASS_NOT_SAVED` — The run skips a required check, so the Map is not saved. Exit code 1. Fix the code first.
 
-**NodeHost errors.** `POST_…` and `ENTRY_…` concern a dieidos NodeHost, which is not released yet. Without one, the SDK works and keeps nothing there.
+- `OUT_REFUSED` — The engine’s answer does not match the request, so nothing of it is shown. With the Map, your local Map stays as it is: try again. With the log, the operation may have completed: read the log before you retry. If it persists, update the SDK.
+
+- `NO_KEPT_SIGN_IN` — A protected call asked the team’s approval service, and no sign-in is kept on this computer. The call is held. Run `risen-learning login`.
+
+**NodeHost errors.** `POST_…` and `ENTRY_…` concern a dieidos NodeHost, available on request: contact@dieidos.io. Without one, the SDK works and keeps nothing there.
+
+- `POST_ABSENT` — There is no NodeHost on this computer, or it does not answer. Nothing was sent to it.
+
+- `ENTRY_FAILED` — The NodeHost’s answer could not be read. Try again.
+
+- `TOKEN_MISSING`, `TOKEN_ABSENT` — There is no sign-in to use, or the NodeHost keeps none. Sign in first.
+
+- `TOKEN_WRONG_FIRM` — This NodeHost belongs to another account. Sign in with the account it was set up for.
+
+- `RATE_LIMITED` — Too many programs started within a minute. The SDK waits, then tries again.
+
+- `ROUTE_UNKNOWN` — The SDK asked the NodeHost for something it does not offer. Use the SDK’s own calls.
 
 ## Python
 
@@ -168,14 +205,14 @@ Only a team manager may ask (`TRACES_DIRECTION_ONLY`); a team with its own NodeH
 ### On your computer
 
 Your sign-in is kept in the secure store, else in memory (`rl.post_absent` says why). A dieidos NodeHost on this
-computer (announced for V2) is used only once it has proved it holds its configured secret; else nothing is sent to it
+computer (available on request) is used only once it has proved it holds its configured secret; else nothing is sent to it
 (`ENTRY_UNPROVEN`).
 
 Your Skills stay in your AI tool.
 
 ### Errors
 
-A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`), the operation may have completed: read the log before you retry. The code is in `RisenLearningError.code`. Published codes keep their names.
+A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`) or `OUT_REFUSED`, the operation may have completed: read the log before you retry. The code is in `RisenLearningError.code`. Published codes keep their names.
 
 [School limits and Map errors](#school-limits-and-map-errors) are the same in the three languages.
 
@@ -277,7 +314,7 @@ a server without one — a personal path is refused (`SECURE_STORE_UNAVAILABLE`)
 The secret is drawn once, under a lock beside the paths; two processes whose `RISEN_LEARNING_LANES` differ but which
 share one secure store must have drawn the secret before they start together.
 
-In Node.js, use `AsyncClient.login(endpoint, { device: false })` to sign in through a browser. Web applications use their own registered client with `beginLogin`.
+In Node.js, use `AsyncClient.login(endpoint, { device: false })` to sign in through a browser. For web applications, see [registered applications](#registered-applications) for the `beginLogin` flow.
 
 **Reuse a session.** `AsyncClient.login()` looks for your session in the system keyring via `@napi-rs/keyring`.
 
@@ -307,14 +344,14 @@ Only a team manager may ask (`TRACES_DIRECTION_ONLY`); a team with its own NodeH
 ### On your computer
 
 Your sign-in is kept in the secure store, else in memory (`rl.post?.absent` says why). A dieidos NodeHost on this
-computer (announced for V2) is used only once it has proved it holds its configured secret; else nothing is sent to it
+computer (available on request) is used only once it has proved it holds its configured secret; else nothing is sent to it
 (`ENTRY_UNPROVEN`).
 
 Your Skills stay in your AI tool.
 
 ### Errors
 
-A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`), the operation may have completed: read the log before you retry. The code is in `RisenLearningError.code`. Published codes keep their names.
+A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`) or `OUT_REFUSED`, the operation may have completed: read the log before you retry. The code is in `RisenLearningError.code`. Published codes keep their names.
 
 [School limits and Map errors](#school-limits-and-map-errors) are the same in the three languages.
 
@@ -367,8 +404,6 @@ A request the service refuses records nothing and costs nothing. After a connect
 - `HELD_NOT_AIMER` — What the engine compiles travels and is kept as `.aimer` only: a held file kept as JSON, a container that does not read, or an answer carrying its bytes as JSON. Nothing was sent, or nothing kept. For a held file, erase the path (`lane.erase()`, `trail.forget()`) and seal it again; otherwise send again.
 
 - `HELD_WIRE_TOO_LARGE`, `HELD_WIRE_TOO_MANY_CHUNKS` — A held container is over its size or its number of chunks, refused before it is read. Nothing was kept. For an answer, send again. For a held file, erase the path and record again.
-
-- `MAP_NEEDS_PYTHON` — `npx risen-learning map` calls the Python command, and no Python on this machine has it. Exit code 3. Run `pip install risen-learning`.
 
 - `SCHOOL_FORMAT_RETIRED` — A school in the retired format (`DSB2`), held here or in the engine's answer. Nothing was sent, or nothing kept. Erase the school (`trail.forget()`) and declare it again.
 
@@ -440,12 +475,12 @@ A receipt in Dieidos lines: `risen_learning::dd`.
 ### On your computer
 
 Your sign-in is kept in the secure store (feature `secure-store`), else in memory (`rl.post_absent()` says why). A
-dieidos NodeHost on this computer (announced for V2) is used only once it has proved it holds its configured secret;
+dieidos NodeHost on this computer (available on request) is used only once it has proved it holds its configured secret;
 else nothing is sent to it (`ENTRY_UNPROVEN`).
 
 ### Errors
 
-A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`), the operation may have completed: read the log before you retry. The code is in `Error.code`. Published codes keep their names.
+A request the service refuses records nothing and costs nothing. After a connection failure (`TRANSPORT`, `SESSION`, `NO_ANSWER`) or `OUT_REFUSED`, the operation may have completed: read the log before you retry. The code is in `Error.code`. Published codes keep their names.
 
 [School limits and Map errors](#school-limits-and-map-errors) are the same in the three languages.
 
@@ -508,6 +543,12 @@ A request the service refuses records nothing and costs nothing. After a connect
 - `AIMER_REQUIRED` — A recall without the store's bytes, and nothing here to give them: the service keeps no store. Present the bytes `seal` handed back (`recall_held`).
 
 - `INSTANT`, `PAGE` — Not an ISO 8601 instant, a page not from 1. Give the value in its form.
+
+- `VALUE` — A resource or a deadline is not in its form. Nothing was sent. Correct the value.
+
+- `NO_STEP`, `NOT_A_MOVE` — A game was asked about before its first step, or given a move it does not have. Nothing was sent. Play a step first, or use one of the game’s moves.
+
+- `ACTION_REFUSED` — An Action is a number from 1 to 12. Nothing was sent. Correct the number.
 
 A sign-in refusal is an `Error` too, with its `code`: `DISCOVERY` (the service's OAuth metadata refused), `DEVICE` (no
 device grant, or the code refused), `SERVER`, `TOKEN`, `expired_token`, `access_denied`, `LOOPBACK`, `RANDOM`, or the server's own

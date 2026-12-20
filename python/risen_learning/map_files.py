@@ -7,7 +7,6 @@ import functools
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import threading
 
@@ -190,13 +189,10 @@ def _sides(folder: pathlib.Path) -> "list[dict] | None":
     when git holds no such conflict. The marked file itself is not read."""
     sides = []
     for stage in (1, 2, 3):
-        try:
-            side = subprocess.run(["git", "show", f":{stage}:./map.json"], cwd=folder, capture_output=True, check=False)
-        except OSError:
+        side = probe._core().git(["show", f":{stage}:./map.json"], folder)
+        if side is None and stage > 1:
             return None
-        if side.returncode and stage > 1:
-            return None
-        sides.append({} if side.returncode else json.loads(side.stdout))
+        sides.append(json.loads(side) if side else {})
     return sides
 
 

@@ -67,7 +67,7 @@ function shop(root: string, total: string, index: (root: string, total: string) 
 type Engine = Presenter & { graphs: any[]; games: any[] };
 
 /** The door's two lanes, each request checked on its closed list; the graph answered as `graph.rs` does, the games as
- *  the engine does (the engine's analogue: a kept game at its first step; one the engine proposal). */
+ *  the engine does (the engine's analogue: a kept game after a full window; one the engine proposal). */
 function engine(late = 0, refuse = false): Engine {
   const graphs: any[] = [], games: any[] = [];
   const small = (v: unknown, below: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < below;
@@ -100,8 +100,10 @@ function engine(late = 0, refuse = false): Engine {
       games.push(req);
       const other = refs.find((r: string) => r !== req.present) ?? req.present;
       const stepsOfTrial = req.games.find((g: any) => g.ref === other).steps;
-      const win = stepsOfTrial.findIndex((s: any) => s.won);
-      return { anticipation: { word: "analogue", game: other, at: 0, won: win >= 0, ...(win >= 0 ? { in: win + 1 } : {}) },
+      const present = req.games.find((g: any) => g.ref === req.present).steps.length;
+      const at = Math.min(4, Math.max(2, present - 1)); // the first position after a full window
+      const win = stepsOfTrial.slice(at).findIndex((s: any) => s.won);
+      return { anticipation: { word: "analogue", game: other, at, won: win >= 0, ...(win >= 0 ? { in: win + 1 } : {}) },
         simulation: { episodes: 1, lesson: 1, proposals: [{ moves: [0], seen: false, won: false }] } };
     },
   };
@@ -130,9 +132,10 @@ function shopBoard(): Board {
   m.add = useIdea(m.add); // total calls add through the module: both probed, a flow total → add
   const total = useIdea(m.total);
   board.run(() => {
-    board.trial("two lines", () => total([1, 2]));
-    try { board.trial("a broken line", () => { total([3]); throw new RangeError("broken"); }); } catch { /* lost */ }
-    board.trial("one line", () => total([4]));
+    const thrice = (lines: number[]) => { for (let i = 0; i < 3; i++) total(lines); }; // steps enough for the engine's window
+    board.trial("two lines", () => thrice([1, 2]));
+    try { board.trial("a broken line", () => { thrice([3]); throw new RangeError("broken"); }); } catch { /* lost */ }
+    board.trial("one line", () => thrice([4]));
   });
   return board;
 }

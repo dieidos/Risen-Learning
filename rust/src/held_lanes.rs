@@ -34,6 +34,17 @@ pub const SERVICE: &str = "risen-learning";
 pub const ACCOUNT: &str = "held-lanes-v1";
 /// The lock the at-rest secret is drawn under, beside the held paths' files (their names are hex: it names none of them).
 const KEY_LOCK: &str = "at-rest-key";
+
+/// The SDK's folder on this computer, made when missing: the person's alone. On Windows, the profile's own rights.
+pub(crate) fn own_folder(dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
+}
 /// A lane with a Verb keeps its names (`seal` … `erratum`); a trail speaks the four gestures.
 const HELD: [&str; 8] = ["seal", "read", "confront", "transmit", "erratum", "write", "deliberate", "decide"];
 
@@ -94,6 +105,7 @@ const NEVER_WRITTEN: &str = "only a drawn at-rest secret (64 hex) is ever writte
 
 /// The held paths of this machine.
 pub struct HeldLanes {
+    pub(crate) disabled: bool,
     keychain: Box<dyn Keychain>,
     root: Option<PathBuf>,
     /// the key, once read under the lock, kept in memory — the secure store is read once.
@@ -105,7 +117,7 @@ static KEY_DRAW: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Default for HeldLanes {
     fn default() -> Self {
-        HeldLanes { keychain: Box::new(SystemKeychain), root: None, drawn: std::sync::Mutex::new(None) }
+        HeldLanes { disabled: false, keychain: Box::new(SystemKeychain), root: None, drawn: std::sync::Mutex::new(None) }
     }
 }
 
@@ -253,7 +265,7 @@ type Wire<'a> = dyn FnOnce(Value, Option<Vec<u8>>) -> Result<(Value, Option<Vec<
 impl HeldLanes {
     /// Held paths with another secure store or folder (the tests' stand-ins).
     pub fn with(keychain: Box<dyn Keychain>, root: Option<PathBuf>) -> Self {
-        HeldLanes { keychain, root, drawn: std::sync::Mutex::new(None) }
+        HeldLanes { disabled: false, keychain, root, drawn: std::sync::Mutex::new(None) }
     }
 
     pub fn root(&self) -> PathBuf {
@@ -269,13 +281,16 @@ impl HeldLanes {
     /// Processes sharing a store but using different RISEN_LEARNING_LANES directories have separate locks.
     /// Initialise the key before starting those processes concurrently.
     pub fn key(&self) -> Result<String, Error> {
+        if self.disabled {
+            return Err(err("SECURE_STORE_UNAVAILABLE", "Application sessions cannot open personal logs"));
+        }
         let unavailable = |why: String| err("SECURE_STORE_UNAVAILABLE", format!("no secure store for the held paths ({why}): nothing was sent"));
         let _one = KEY_DRAW.lock().unwrap_or_else(|p| p.into_inner());
         let mut drawn = self.drawn.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(k) = drawn.as_ref() {
             return Ok(k.clone());
         }
-        fs::create_dir_all(self.root()).map_err(|e| unavailable(e.to_string()))?;
+        own_folder(&self.root()).map_err(|e| unavailable(e.to_string()))?;
         // Never replace an entry that exists but cannot be read.
         let kept = self.locked(KEY_LOCK, || {
             let named = |why: String| if why == PRESENT_UNREAD { err("SECURE_STORE_UNAVAILABLE", PRESENT_UNREAD) } else { unavailable(why) };
@@ -348,7 +363,7 @@ impl HeldLanes {
 
     fn keep(&self, key: &str, name: &str, kept: &Kept, expected: Option<&[u8]>) -> Result<(), Error> {
         let dir = self.root();
-        fs::create_dir_all(&dir).map_err(|e| err("ACTS_MOVED", e.to_string()))?;
+        own_folder(&dir).map_err(|e| err("ACTS_MOVED", e.to_string()))?;
         let mut nonce = [0u8; 12];
         SystemRandom::new().fill(&mut nonce).map_err(|_| err("SECURE_STORE_UNAVAILABLE", "no randomness"))?;
         let sealed = risen_learning_core::rest::seal_at_rest(&unhex(key), &nonce, name, &kept.to_container()).map_err(|r| err(r.name(), "not sealed"))?;
@@ -364,7 +379,6 @@ impl HeldLanes {
                 {
                     use std::os::unix::fs::PermissionsExt;
                     let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-                    let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
                 }
                 replace_file(&tmp, &file).map_err(|e| err("ACTS_MOVED", e.to_string()))
             });

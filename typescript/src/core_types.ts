@@ -30,9 +30,15 @@ export interface CoreLedger {
 }
 
 export interface CoreModule {
-  prepare(kind: "graph" | "game", data: string): string | null;
+  /** What git answers in a folder; null without git, or when it refuses. */
+  git(args: string[], cwd: string): Buffer | null;
+  /** Writes `index.scip` at a code root of a project, with this Node; null once written, else why it is not. */
+  indexCode(root: string, project: string, language: string, node: string): string | null;
+  /** The program that opens a page in the person's browser, then what comes before the address. */
+  opener(): string[] | null;
+  prepare(kind: "graph" | "game" | "join", data: string): string | null;
   reply(kind: "graph" | "game", data: string): string | null;
-  Ledger: new (saltHex: string) => CoreLedger;
+  Ledger: { new (saltHex: string): CoreLedger; fromJson(saltHex: string, text: string): CoreLedger };
   lines(factsJson: string): string;
   mapFile(factsJson: string): Uint8Array;
   mapFileRefusal(factsJson: string, file: Uint8Array): string | null;
@@ -43,6 +49,7 @@ export interface CoreModule {
   takeLock(path: string, waitMs: number): { readonly held: boolean; release(): void } | null;
   merged(knownJson: string, newerJson: string): string;
   codeFiles(index: Uint8Array): string;
+  proposedDoors(index: Uint8Array, sourceJson: string): string;
   /** a held path at rest, sealed and opened (AES-256-GCM, the place as associated data). */
   sealAtRest(key: Uint8Array, nonce: Uint8Array, place: string, plain: Uint8Array): Uint8Array;
   openAtRest(key: Uint8Array, place: string, sealed: Uint8Array): Uint8Array;

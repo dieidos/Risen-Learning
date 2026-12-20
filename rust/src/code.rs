@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use risen_learning_core::code::{files, Source};
-use risen_learning_core::{Ledger, Refused};
+use risen_learning_core::Ledger;
 
-const INDEX: &str = "index.scip";
+pub(crate) const INDEX: &str = "index.scip";
 /// The SHA-256 of each file the index read, one `digest  path` a line: freshness by content.
 const SUM: &str = "index.scip.sum";
 
@@ -76,8 +76,8 @@ fn read_sum(root: &Path) -> Option<BTreeMap<String, String>> {
     )
 }
 
-/// A file's digest, its line endings made one: a clone on another system writes CRLF or LF, the code is the same.
-fn sha256_hex(bytes: &[u8]) -> String {
+/// Its line endings made one: a clone on another system writes CRLF or LF, the code is the same.
+fn one_line_end(bytes: &[u8]) -> Vec<u8> {
     let mut one = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while at < bytes.len() {
@@ -91,11 +91,17 @@ fn sha256_hex(bytes: &[u8]) -> String {
         }
         at += 1;
     }
-    ring::digest::digest(&ring::digest::SHA256, &one).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    one
 }
+
+/// A file's digest, whatever its line endings.
+fn sha256_hex(bytes: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, &one_line_end(bytes)).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The doors the team names from the code, one function a line (`crate::module::function`), in `.risen-learning/`,
 /// committed with it; `#` starts a comment.
-const DOORS: &str = "doors";
+pub(crate) const DOORS: &str = "doors";
 
 /// What a Board read of its repositories.
 #[derive(Default)]
@@ -112,9 +118,8 @@ pub(crate) fn read(ledger: &mut Ledger, roots: &[PathBuf]) -> Read {
     let mut out = Read::default();
     for root in roots {
         let root = root.canonicalize().unwrap_or_else(|_| root.clone());
-        let name = root.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let prefix = if roots.len() > 1 { format!("{name}/") } else { String::new() };
-        match one(ledger, &root, prefix) {
+        let name = name_of(&root);
+        match source(&root, roots).map(|(data, source)| ledger.read_code(&data, &source)) {
             Ok(Ok(names)) => out.names.extend(names),
             Ok(Err(refused)) => out.unread.push(format!("{name}: {INDEX} is refused ({})", refused.name())),
             Err(why) => out.unread.push(format!("{name}: {why}")),
@@ -190,46 +195,85 @@ mod tests {
     }
 }
 
-fn one(ledger: &mut Ledger, root: &Path, prefix: String) -> Result<Result<BTreeMap<String, String>, Refused>, String> {
+/// A repository's index and what the core reads beside it: its texts, where its Python functions end, the folders a
+/// deeper root holds; or, in words, why it cannot be read.
+pub(crate) fn source(root: &Path, roots: &[PathBuf]) -> Result<(Vec<u8>, Source), String> {
+    let root = &root.canonicalize().unwrap_or_else(|_| root.to_owned());
     let index = root.join(INDEX);
     let Ok(data) = std::fs::read(&index) else {
         return Err(format!("no {INDEX}, so what nothing reaches is not known"));
     };
     let changed = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
-    let files = match files(&data) {
-        Ok(files) => files,
-        Err(refused) => return Ok(Err(refused)),
-    };
+    let files = files(&data).map_err(|refused| format!("{INDEX} is refused ({})", refused.name()))?;
+    let mut held: Vec<String> = roots.iter().filter_map(|r| r.canonicalize().ok())
+        .filter_map(|r| r.strip_prefix(root).ok().filter(|inside| !inside.as_os_str().is_empty()).map(|inside| slashed(inside) + "/"))
+        .collect(); // read there, never here too
+    held.sort();
+    let deeper = |file: &str| held.iter().any(|h| file.starts_with(h.as_str()));
+    let prefix = if roots.len() > 1 { format!("{}/", name_of(root)) } else { String::new() };
     let mut source = Source { prefix, ..Source::default() };
     let sums = read_sum(root);
     let old = || Err(format!("{INDEX} is older than the code; write it again"));
-    for file in files.clone() {
-        if !root.join(&file).exists() {
-            if sums.as_ref().is_some_and(|sums| sums.get(&file).is_some_and(|d| d != SEEN)) {
+    for file in files.iter().filter(|f| !deeper(f)) {
+        if !root.join(file).exists() {
+            if sums.as_ref().is_some_and(|sums| sums.get(file).is_some_and(|d| d != SEEN)) {
                 return old(); // a file the index read is gone
             }
             continue;
         }
-        let Some(path) = root.join(&file).canonicalize().ok().filter(|p| p.starts_with(root) && p.is_file()) else { continue };
+        let Some(path) = root.join(file).canonicalize().ok().filter(|p| p.starts_with(root) && p.is_file()) else { continue };
         let bytes = std::fs::read(&path).ok();
         let stale = match (&sums, &bytes) {
             (None, _) => changed(&path) > changed(&index),
-            (Some(sums), Some(bytes)) => sums.get(&file) != Some(&sha256_hex(bytes)),
+            (Some(sums), Some(bytes)) => sums.get(file) != Some(&sha256_hex(bytes)),
             (Some(_), None) => true,
         };
         if stale {
             return old();
         }
         if let Some(bytes) = bytes {
-            source.texts.insert(file, String::from_utf8_lossy(&bytes).into_owned());
+            let text = String::from_utf8_lossy(&one_line_end(&bytes)).into_owned();
+            if file.ends_with(".py") {
+                source.spans.insert(file.clone(), risen_learning_core::python_spans::python_spans(&text));
+            }
+            source.texts.insert(file.clone(), text);
         }
     }
     if let Some(sums) = &sums {
         // a file of its languages that neither the index nor its digests know: come since
         let known: BTreeSet<&str> = files.iter().map(String::as_str).chain(sums.keys().map(String::as_str)).collect();
-        if candidates(root, &files).iter().any(|f| !known.contains(f.as_str())) {
+        if candidates(root, &files).iter().any(|f| !known.contains(f.as_str()) && !deeper(f)) {
             return old();
         }
     }
-    Ok(ledger.read_code(&data, &source))
+    source.held = held;
+    Ok((data, source))
+}
+
+/// Writes the digests of the files the index read, once the indexer is done; and SEEN for each file of
+/// its languages it did not read, so that only a file come since makes the index old.
+pub(crate) fn write_sum(root: &Path) {
+    let Some(mut read) = std::fs::read(root.join(INDEX)).ok().and_then(|data| files(&data).ok()) else { return };
+    read.sort();
+    let root = &root.canonicalize().unwrap_or_else(|_| root.to_owned());
+    let mut out = String::new();
+    for file in &read {
+        let path = root.join(file).canonicalize().ok().filter(|p| p.starts_with(root) && p.is_file());
+        if let Some(bytes) = path.and_then(|p| std::fs::read(p).ok()) {
+            out += &format!("{}  {file}\n", sha256_hex(&bytes));
+        }
+    }
+    for file in candidates(root, &read).iter().filter(|f| !read.contains(f)) {
+        out += &format!("{SEEN}  {file}\n");
+    }
+    let _ = std::fs::write(root.join(SUM), out);
+}
+
+pub(crate) fn name_of(root: &Path) -> String {
+    root.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+}
+
+/// A path inside a folder, as the index and the screen write it.
+pub(crate) fn slashed(path: &Path) -> String {
+    path.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }

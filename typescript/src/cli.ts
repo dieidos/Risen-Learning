@@ -8,7 +8,7 @@
 //   risen-learning store get <name> [--out <file>]
 //   risen-learning store delete <name>
 //   risen-learning status
-//   risen-learning map [simulate | anticipate] …   the Map: the Python command's, run from here
+//   risen-learning map [simulate | anticipate] …   the Map of a project folder (`project.ts`)
 //
 // It reads the shared configuration of the post (`DIEIDOS_DESKTOP_CONFIG`, else its known place). With a post here, the
 // sign-in is kept there, and the stores the SDK sealed are listed, read and deleted there. Without one, `login` keeps
@@ -24,10 +24,12 @@ import { join } from "node:path";
 import { DEFAULT_ENDPOINT, RisenLearningError } from "./browser.js";
 import { Client } from "./client.js";
 import { checkedDoor, ENDPOINT_ENV, fixedClientId, LoginError } from "./oauth.js";
-import { erase, held, systemSignInKeychain, type SignInKeychain } from "./kept_sign_in.js";
+import { held, systemSignInKeychain, type SignInKeychain } from "./kept_sign_in.js";
+import { forget, silent } from "./sign_in_at_post.js";
+import { map } from "./map_command.js";
 import { LocalPost } from "./post.js";
 
-const VERSION = "0.1.2";
+const VERSION = "0.1.3";
 const INSTALL = "https://dieidos.io/install";
 
 const WORDS = {
@@ -41,14 +43,14 @@ const WORDS = {
   risen-learning store get <nom> [--out <fichier>]
   risen-learning store delete <nom>
   risen-learning status
-  risen-learning map [simulate | anticipate] …   la Carte de votre code (pip install risen-learning)
+  risen-learning map [simulate | anticipate] …   la Carte de votre code
 
 Sur un carnet d'évaluation, quatre gestes : Écrire, Lire, Délibérer et Décider. Les décisions d'équipe et les Skills passent
 par le plugin dieidos : ${INSTALL}.
-store et status servent avec un poste dieidos, pas encore sorti.`,
-    signedKept: "Connecté. Votre connexion est gardée sur ce poste, chiffrée, lisible par vous seul.",
-    signedMemory: "Connecté. Aucun poste ni magasin sécurisé ici : la connexion reste en mémoire et ne survit pas à cette commande.",
-    signedKeychain: "Connecté. Aucun poste ici : la connexion est gardée dans le magasin sécurisé, pour tous vos processus (risen-learning logout l'efface).",
+store et status servent avec un poste dieidos, sur demande : contact@dieidos.io.`,
+    signedKept: "Connecté. Votre connexion est gardée par le poste dieidos de cet ordinateur, chiffrée, lisible par vous seul.",
+    signedMemory: "Connecté. Aucun magasin sécurisé ici : la connexion reste en mémoire et ne survit pas à cette commande.",
+    signedKeychain: "Connecté. La connexion est gardée dans le magasin sécurisé, pour tous vos programmes (risen-learning logout l'efface).",
     loggedOutKeychain: "Déconnecté : la connexion gardée dans le magasin sécurisé est effacée.",
     loggedOutKeychainNone: "Aucune connexion n'était gardée dans le magasin sécurisé.",
     loggedOut: "Déconnecté : la connexion gardée sur ce poste est effacée.",
@@ -58,7 +60,7 @@ store et status servent avec un poste dieidos, pas encore sorti.`,
     notThere: (n: string) => `Aucun magasin ${n} sur ce poste.`,
     wrote: (n: string, f: string, size: number) => `Le magasin ${n} (${size} octets scellés) est écrit dans ${f}.`,
     post: (firm: string) => `Poste : prêt (${firm}). Ses magasins, son lexique, sa connexion et ses reçus sont gardés sur cet ordinateur.`,
-    noPost: (why: string) => `Poste : aucun (${why}). Le SDK fonctionne, mais ne garde rien ici. Le poste : ${INSTALL}.`,
+    noPost: (why: string) => `Poste : aucun (${why}). Le SDK fonctionne sans lui. Sur demande : contact@dieidos.io.`,
     signedIn: (until: string) => `Connexion : gardée sur ce poste, valable jusqu'à ${until}.`,
     notSignedIn: "Connexion : aucune gardée sur ce poste — risen-learning login.",
     endpoint: (d: string) => `Endpoint : ${d}`,
@@ -74,26 +76,26 @@ store et status servent avec un poste dieidos, pas encore sorti.`,
   risen-learning store get <name> [--out <file>]
   risen-learning store delete <name>
   risen-learning status
-  risen-learning map [simulate | anticipate] …   the Map of your code (pip install risen-learning)
+  risen-learning map [simulate | anticipate] …   the Map of your code
 
 On an evaluation log, four gestures: Write, Read, Deliberate and Decide. Team decisions and Skills go through the
 dieidos plugin: ${INSTALL}.
-store and status are for use with a dieidos NodeHost, not yet released.`,
-    signedKept: "Signed in. Your sign-in is kept on this post, encrypted, readable by you alone.",
-    signedMemory: "Signed in. No post nor secure store here: the sign-in stays in memory and does not outlive this command.",
-    signedKeychain: "Signed in. No post here: the sign-in is kept in the secure store, for all your processes (risen-learning logout erases it).",
+store and status are for use with a dieidos NodeHost, on request: contact@dieidos.io.`,
+    signedKept: "Signed in. Your sign-in is kept by the NodeHost on this computer, encrypted, readable by you alone.",
+    signedMemory: "Signed in. No secure store here: the sign-in stays in memory and does not outlive this command.",
+    signedKeychain: "Signed in. The sign-in is kept in the secure store, for all your programs (risen-learning logout erases it).",
     loggedOutKeychain: "Signed out: the sign-in kept in the secure store is erased.",
     loggedOutKeychainNone: "No sign-in was kept in the secure store.",
-    loggedOut: "Signed out: the sign-in kept on this post is erased.",
-    loggedOutNone: "No sign-in was kept on this post.",
-    noStores: "No store is kept on this post.",
-    deleted: (n: string) => `Store ${n} is erased from this post.`,
-    notThere: (n: string) => `No store ${n} on this post.`,
+    loggedOut: "Signed out: the sign-in kept by the NodeHost is erased.",
+    loggedOutNone: "No sign-in was kept by the NodeHost.",
+    noStores: "No store is kept by the NodeHost.",
+    deleted: (n: string) => `Store ${n} is erased from the NodeHost.`,
+    notThere: (n: string) => `No store ${n} on the NodeHost.`,
     wrote: (n: string, f: string, size: number) => `Store ${n} (${size} sealed bytes) is written to ${f}.`,
-    post: (firm: string) => `Post: ready (${firm}). Its stores, its lexicon, its sign-in and its receipts are kept on this computer.`,
-    noPost: (why: string) => `Post: none (${why}). The SDK works, but keeps nothing here. The post: ${INSTALL}.`,
-    signedIn: (until: string) => `Sign-in: kept on this post, valid until ${until}.`,
-    notSignedIn: "Sign-in: none kept on this post — risen-learning login.",
+    post: (firm: string) => `NodeHost: ready (${firm}). Its stores, its lexicon, its sign-in and its receipts are kept on this computer.`,
+    noPost: (why: string) => `NodeHost: none (${why}). The SDK works without it. On request: contact@dieidos.io.`,
+    signedIn: (until: string) => `Sign-in: kept by the NodeHost, valid until ${until}.`,
+    notSignedIn: "Sign-in: none kept by the NodeHost — risen-learning login.",
     endpoint: (d: string) => `Endpoint: ${d}`,
     unknown: (c: string) => `Unknown command: ${c}`,
   },
@@ -134,19 +136,6 @@ class Usage extends Error {}
 function language(post: LocalPost, env: NodeJS.ProcessEnv): "fr" | "en" {
   const chosen = post.desktop?.language ?? env.DIEIDOS_LANG ?? env.LC_ALL ?? env.LANG ?? "";
   return /^fr/i.test(chosen) ? "fr" : "en";
-}
-
-/** `risen-learning map …` is one command in every language: the Python one, which reads every language's code
- *. Run here when Python and the package are on this computer; said by name otherwise. */
-export function map(argv: string[], io: Pick<Io, "err">, pythons = process.platform === "win32" ? ["py", "python"] : ["python3", "python"]): number {
-  for (const python of pythons) {
-    const found = spawnSync(python, ["-c", "import risen_learning"], { stdio: "ignore" });
-    if (found.error || found.status !== 0) continue;
-    const ran = spawnSync(python, ["-m", "risen_learning", ...argv], { stdio: "inherit" });
-    return ran.status ?? 1;
-  }
-  io.err("MAP_NEEDS_PYTHON: risen-learning map is the Python package's command: pip install risen-learning");
-  return 3; // the code could not be read
 }
 
 /** One command; its exit code. */
@@ -194,7 +183,7 @@ export async function main(argv: string[], io: Io = { out: (l) => console.log(l)
     for (const name of names) io.out(name + (passed.has(name) ? ": OK" : ": FAILED"));
     return passed.size === names.length ? 0 : 1;
   }
-  if (argv[0] === "map") return map(argv, io);
+  if (argv[0] === "map") return map(argv.slice(1), io);
   const post = io.post ?? new LocalPost({ say: io.err });
   const found = post.present().then(() => null, (e: unknown) => e); // a refusal of `health` is said below, by its name
   const failed = await found;
@@ -217,17 +206,12 @@ export async function main(argv: string[], io: Io = { out: (l) => console.log(l)
       const client = await Client.login(endpoint, { device: !opts.browser, context: "personal", post, say: io.err, openUrl: io.openUrl,
         ...(io.keychain === undefined ? {} : { keychain: io.keychain }) });
       const chain = io.keychain === undefined ? systemSignInKeychain() : io.keychain;
-      io.err(client.post?.absent === null ? w.signedKept : held(chain, endpoint, fixedClientId(undefined)) ? w.signedKeychain : w.signedMemory);
+      io.err(client.post?.absent === null ? w.signedKept : !silent(post) && held(chain, endpoint, fixedClientId(undefined)) ? w.signedKeychain : w.signedMemory);
       return 0;
     }
     if (command === "logout") {
-      const kept = await post.call("token/delete", {});
-      if (kept === null) { // no post: the sign-in kept in the secure store
-        const erased = erase(io.keychain === undefined ? systemSignInKeychain() : io.keychain, endpoint, fixedClientId(undefined));
-        io.err(erased ? w.loggedOutKeychain : w.loggedOutKeychainNone);
-        return 0;
-      }
-      io.err(kept.deleted ? w.loggedOut : w.loggedOutNone);
+      const held = await forget(post, io.keychain === undefined ? systemSignInKeychain() : io.keychain, endpoint, fixedClientId(undefined), null);
+      io.err(held.post ? w.loggedOut : held.store ? w.loggedOutKeychain : post.absent === null ? w.loggedOutNone : w.loggedOutKeychainNone);
       return 0;
     }
     if (command === "status") {

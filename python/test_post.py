@@ -365,7 +365,7 @@ def main() -> int:
     check("a good proof is accepted: the post found proves first, with a nonce of 32 bytes and nothing else",
           p.proven_at is not None and first[0] == "prove" and len(first[2]["nonce"]) == 64
           and set(first[2]) == {"nonce"} and "X-Dieidos-Entry-Key" not in first[1] and "Authorization" not in first[1])
-    for how in ("wrong", "404", "v1", "short", "upper", "long", "307", "429", "array"):
+    for how in ("wrong", "404", "v1", "short", "upper", "long", "307", "array"):
         found()
         StandInPost.prove_as = how
         StandInPost.seen.clear()

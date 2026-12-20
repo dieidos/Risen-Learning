@@ -20,6 +20,7 @@
 // `desktop.json` has changed (read again whole: an entry closed is no post, without a request) or when the last proof is
 // older than 30 seconds, and after a transport error before trying again. What it cannot keep out: for at most 30
 // seconds, a process of this same user, who can read the key file, can stand in the post's place and prove.
+import { engineDue } from "./engine_due.js";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { request } from "node:http";
@@ -87,6 +88,20 @@ export function configPath(env: NodeJS.ProcessEnv = process.env, platform: strin
   return env[CONFIG_ENV] || knownConfig(env, platform);
 }
 
+/** The NodeHost is installed here and does not answer now: never « no post » for the sign-in it keeps. */
+export const SILENT: ReadonlySet<string> = new Set(["POST_STOPPED", "POST_UNREACHABLE", "RATE_LIMITED"]);
+/** How long a proof refused for speed (HTTP 429, so many a minute) is asked again; changed by the suites alone. */
+export const proveWait = { ms: 65_000, stepMs: 1_000 };
+/** A post once absent is looked for again (a restart). Not one of the SDK's words: no entry point exports it. */
+export let lookAgain: (post: LocalPost) => void;
+
+/** Does this computer's configuration name a NodeHost? "silent": one that is installed and stopped. Nothing is asked. */
+export function postNamed(): boolean | "silent" {
+  try { readDesktop(); return true; } catch (e) {
+    return e instanceof PostAbsent && SILENT.has(e.reason) ? "silent" : false;
+  }
+}
+
 export interface Desktop { url: string; key: string; header: string; language?: string; sdkDoor?: string }
 
 /** The configuration's mark when last read: its date, its size, the digest of its bytes. */
@@ -116,12 +131,12 @@ export function readDesktop(path: string | undefined = configPath()): Desktop {
 
 function entryOf(desktop: any): Desktop {
   const entry = desktop?.entry;
-  if (!entry || typeof entry !== "object" || entry.state !== "open") throw new PostAbsent(String(entry?.reason ?? "ENTRY_CLOSED"), "the post's entry is closed");
-  if (!Number.isInteger(desktop.version) || desktop.version < ENTRY_VERSION) throw new PostAbsent("ENTRY_UNPROVEN", "this post's entry cannot prove itself: update dieidos");
+  if (!entry || typeof entry !== "object" || entry.state !== "open") throw new PostAbsent(String(entry?.reason ?? "ENTRY_CLOSED"), "the NodeHost entry is closed");
+  if (!Number.isInteger(desktop.version) || desktop.version < ENTRY_VERSION) throw new PostAbsent("ENTRY_UNPROVEN", "this NodeHost's entry cannot prove itself: update dieidos");
   if (typeof entry.url !== "string" || typeof entry.key_file !== "string") throw new PostAbsent("CONFIG_UNREADABLE", "the entry names no url or no key file");
   let key: string;
   try { key = readFileSync(entry.key_file, "utf8").trimEnd(); }
-  catch { throw new PostAbsent("KEY_UNREADABLE", "the entry secret is readable by the post's owner alone"); }
+  catch { throw new PostAbsent("KEY_UNREADABLE", "the entry secret is readable by the NodeHost's owner alone"); }
   if (!key) throw new PostAbsent("KEY_UNREADABLE", "the entry secret is empty");
   return { url: entry.url, key, header: String(entry.key_header ?? KEY_HEADER),
     ...(typeof desktop.language === "string" ? { language: desktop.language } : {}),
@@ -179,6 +194,10 @@ export class LocalPost implements PostEntry {
   constructor(private readonly opts: { path?: string; desktop?: Desktop; timeoutMs?: number; say?: (line: string) => void;
     clock?: () => number } = {}) {}
 
+  static {
+    lookAgain = (post) => { if (post.#absent !== null) { post.#found = false; post.#absent = null; } };
+  }
+
   #now(): number { return (this.opts.clock ?? (() => performance.now()))(); }
 
   /** Why there is no post (`NO_CONFIG`, `ENTRY_CLOSED`, `POST_UNCLAIMED`, `ENTRY_KEY_WRONG`…), or `null`. */
@@ -217,9 +236,19 @@ export class LocalPost implements PostEntry {
   }
 
   /** The entry proves it holds the key: a fresh nonce, neither key nor token sent; `PostAbsent("ENTRY_UNPROVEN")` for
-   *  any answer but the right proof (a 3xx, a 404, a 429, a wrong or malformed proof, an entry older than 2),
-   *  POST_UNREACHABLE when nothing answers. */
+   *  any answer but the right proof (a 3xx, a 404, a wrong or malformed proof, an entry older than 2),
+   *  POST_UNREACHABLE when nothing answers. Too many programs started within a minute (a 429): asked again until the
+   *  entry answers, `RATE_LIMITED` past `proveWait`. */
   async prove(): Promise<void> {
+    const until = Date.now() + Math.min(proveWait.ms, (engineDue.at() ?? Infinity) - Date.now());
+    while (!(await this.#prove())) {
+      if (Date.now() + proveWait.stepMs > until) throw new PostAbsent("RATE_LIMITED", "too many programs started within a minute");
+      await new Promise((ok) => setTimeout(ok, proveWait.stepMs));
+    }
+  }
+
+  /** One proof asked; false when it is refused for speed. */
+  async #prove(): Promise<boolean> {
     this.provenAt = null;
     const nonce = randomBytes(32).toString("hex");
     let res: { status: number; text: string };
@@ -228,6 +257,7 @@ export class LocalPost implements PostEntry {
       if (e instanceof TooLong) throw new PostAbsent("ENTRY_UNPROVEN", "the entry's proof is too long");
       throw new PostAbsent("POST_UNREACHABLE", String(e?.message ?? e));
     }
+    if (res.status === 429) return false;
     if (res.status !== 200) throw new PostAbsent("ENTRY_UNPROVEN", `the entry did not prove itself (HTTP ${res.status})`);
     let said: any;
     try { said = JSON.parse(res.text); } catch { throw new PostAbsent("ENTRY_UNPROVEN", "the entry's proof is not JSON"); }
@@ -238,6 +268,7 @@ export class LocalPost implements PostEntry {
     if (!timingSafeEqual(Buffer.from(given, "ascii"), Buffer.from(proof(this.#desktop!.key, nonce), "ascii")))
       throw new PostAbsent("ENTRY_UNPROVEN", "the entry does not hold the secret its configuration names");
     this.provenAt = this.#now();
+    return true;
   }
 
   /** Before a call: the configuration read again whole if it changed since (b.), the proof renewed when it changed
@@ -262,8 +293,8 @@ export class LocalPost implements PostEntry {
   async call(route: string, body: Record<string, unknown> = {}, bearer?: string): Promise<any | null> {
     if (!(await this.present())) return null;
     try {
-      if (!(route in ROUTES)) throw new PostRefused("ROUTE_UNKNOWN", `${route} is not a route of the post`);
-      if (ROUTES[route] === "person" && !bearer) throw new PostRefused("TOKEN_MISSING", "sign in first: the post keeps nothing without the person's sign-in");
+      if (!(route in ROUTES)) throw new PostRefused("ROUTE_UNKNOWN", `${route} is not a route of NodeHost`);
+      if (ROUTES[route] === "person" && !bearer) throw new PostRefused("TOKEN_MISSING", "sign in first: NodeHost keeps nothing without the person's sign-in");
       await this.#proven();
       try {
         return await this.#send(route, body, bearer);
@@ -280,11 +311,11 @@ export class LocalPost implements PostEntry {
   }
 
   async #send(route: string, body: Record<string, unknown>, bearer?: string): Promise<any> {
-    if (!(route in ROUTES)) throw new PostRefused("ROUTE_UNKNOWN", `${route} is not a route of the post`);
+    if (!(route in ROUTES)) throw new PostRefused("ROUTE_UNKNOWN", `${route} is not a route of NodeHost`);
     const d = this.#desktop!;
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json", [d.header]: d.key };
     if (ROUTES[route] === "person") {
-      if (!bearer) throw new PostRefused("TOKEN_MISSING", "sign in first: the post keeps nothing without the person's sign-in");
+      if (!bearer) throw new PostRefused("TOKEN_MISSING", "sign in first: NodeHost keeps nothing without the person's sign-in");
       headers.Authorization = `Bearer ${bearer}`;
     }
     let res: { status: number; text: string };
@@ -292,10 +323,10 @@ export class LocalPost implements PostEntry {
     catch (e: any) { throw new PostAbsent("POST_UNREACHABLE", String(e?.message ?? e)); }
     let doc: any = {};
     try { doc = res.text ? JSON.parse(res.text) : {}; }
-    catch { throw new PostRefused("ENTRY_FAILED", `the post's answer to ${route} is not JSON`, res.status); }
+    catch { throw new PostRefused("ENTRY_FAILED", `NodeHost's answer to ${route} is not JSON`, res.status); }
     if (res.status === 200) return doc;
     const code = String(doc.error ?? `HTTP_${res.status}`);
     if (NO_POST.has(code)) throw new PostAbsent(code, String(doc.message ?? ""));
-    throw new PostRefused(code, String(doc.message ?? `the post refused ${route}`), res.status);
+    throw new PostRefused(code, String(doc.message ?? `NodeHost refused ${route}`), res.status);
   }
 }

@@ -24,13 +24,13 @@ export const read = (file: string): string => bytes(file).toString("utf8");
 const mine: string[] = [];
 /** @internal The local files are read and written again one agent at a time, under the lock of a save; a call inside
  *  another goes through. They are never worth stopping a run: without the lock after the wait, it goes on. */
-export function alone<T>(dir: string, write: () => T, busy?: () => T): T {
+export function alone<T>(dir: string, write: (safe: boolean) => T, busy?: () => T): T {
   let lock: ReturnType<ReturnType<typeof core>["takeLock"]> = null;
   if (!mine.includes(dir)) try { lock = core().takeLock(join(dir, "save.lock"), 5_000); } catch { /* no folder yet, or one that cannot be written */ }
   if (busy && !mine.includes(dir) && !lock) return busy();
   if (busy && lock && !lock.held) console.warn(NO_LOCK);
   mine.push(dir);
-  try { return write(); } finally { mine.pop(), lock?.release(); }
+  try { return write(lock?.held ?? true); } finally { mine.pop(), lock?.release(); }
 }
 const present = <T>(read: () => T): T | undefined => { try { return read(); } catch (e: any) { if (e?.code === "ENOENT") return undefined; throw e; } };
 /** @internal A file of the folder as text, or undefined without one. Windows can show a file absent while it is
@@ -54,7 +54,7 @@ const SALT_BYTES = 1024; // a salt comes with a clone (it is 65 bytes); 0600 on 
 /** A Map was saved here when a `map.*` file is there, whatever its version or a merge tool named it: its salt and
  *  `map.json` are then expected, or going on would write a smaller Map over it, or draw another salt. `map.aimer` alone
  *  is written again from `map.json`. */
-function checkComplete(dir: string): void {
+export function checkComplete(dir: string): void {
   const gone = (): string[] => {
     const lost = ["salt", "map.json"].filter((name) => !existsSync(join(dir, name)));
     return lost.length && existsSync(dir) && readdirSync(dir).some((name) => name.startsWith("map.")) ? lost : [];
@@ -158,37 +158,6 @@ export function around(board: Board, token: string, { facts, lines, choices }: T
   }, lines, choices.filter((c) => c.subject.includes(token)), depth);
 }
 
-/** @internal What the door says of one point: undefined when every Idea is open, else why it holds. */
-export async function readPoint(door: Door | undefined, point: string): Promise<string | undefined> {
-  if (door === undefined) return "no approval service (door)";
-  let answer: any;
-  try {
-    answer = await door({ type: "read", point });
-  } catch (e) {
-    return `the approval service did not answer (${(e as any)?.code ?? (e instanceof Error ? e.name : typeof e)})`;
-  }
-  const ideas = answer?.ideas;
-  if (ideas === null || typeof ideas !== "object" || !Object.keys(ideas).length) return "nobody has let this caller in yet";
-  const closed = Object.entries(ideas).filter(([, v]) => (v as any)?.open !== true).map(([i]) => i).sort();
-  return closed.length ? `not open under Idea ${closed.join(", ")}` : undefined;
-}
-
-/** @internal What a person decided at each point: « yes » when every Idea is open, « no » when one is
- *  closed; nothing for Silence (no answer, nobody decided yet). */
-export async function decided(door: Door, points: Set<string>): Promise<Map<string, "yes" | "no">> {
-  const out = new Map<string, "yes" | "no">();
-  for (const point of [...points].sort()) {
-    let answer: any;
-    try { answer = await door({ type: "read", point }); } catch { continue; }
-    const ideas = answer?.ideas;
-    if (ideas === null || typeof ideas !== "object" || !Object.keys(ideas).length) continue;
-    const opened = Object.values(ideas).map((v: any) => v?.open);
-    if (opened.some((o) => o === false)) out.set(point, "no");
-    else if (opened.every((o) => o === true)) out.set(point, "yes");
-  }
-  return out;
-}
-
 /** @internal Rebuild previous choices from allowed fields only, dropping names and malformed entries. */
 export function plainEntry(entry: any): { content: string; choice: { id: string; nature: string; point: string; trial: number; trial_end?: true } } | null {
   const c = entry?.choice;
@@ -206,12 +175,12 @@ export const STALE = "map.aimer does not match map.json: one changed without the
 /** @internal What a held call's message says of its caller: nothing when there is none. */
 export const forWhom = (who: string | undefined) => (who ? ` for ${who}` : "");
 /** What to do about a saved Map that lost `map.json` or its salt, the same words in the three languages. */
-const LOST = "missing from the saved Map. Restore from git, from the same commit as the other files. To start a new Map instead, "
+export const LOST = "missing from the saved Map. Restore from git, from the same commit as the other files. To start a new Map instead, "
   + "first move the whole .risen-learning folder out of the project: it is your backup";
 /** What to do about a Map another agent saved since this one was read, a save in progress, a salt of another Map: the
  *  same words in the three languages. */
-const MOVED = "map.json or salt changed since this Map was opened: another agent or a merge wrote it, so nothing was saved. "
+export const MOVED = "map.json or salt changed since this Map was opened: another agent or a merge wrote it, so nothing was saved. "
   + "Run your tests again, then save again";
-const BUSY = "another save is in progress. Try again in a moment";
+export const BUSY = "another save is in progress. Try again in a moment";
 const NO_LOCK = "Warning: this disk does not support file locks. Save the Map from one program at a time.";
-const FOREIGN = "salt is not the one map.json was saved with. Restore salt, map.json and map.aimer from git, from the same commit";
+export const FOREIGN = "salt is not the one map.json was saved with. Restore salt, map.json and map.aimer from git, from the same commit";

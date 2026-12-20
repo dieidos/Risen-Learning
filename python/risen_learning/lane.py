@@ -141,7 +141,7 @@ class Store:
         if aimer is None:
             got = self.client._held("store/get", {"name": name})
             if got is None:
-                raise RisenLearningError("AIMER_REQUIRED", "the door keeps no store and there is no post here: "
+                raise RisenLearningError("AIMER_REQUIRED", "the door keeps no store and there is no NodeHost here: "
                                                            "present the bytes `seal` handed back")
             aimer = got["sealed"]
         wire = _held_wire.write([(b"HLAN", _presented(aimer))])  # checked here: nothing sent otherwise

@@ -10,7 +10,7 @@
 //
 // The raised hand gives nothing back: with a precedent that says yes, the code goes on and no Choice
 // opens; with none (Silence), a Choice opens and the code goes on; with a precedent that says no, `ChoiceRefused` is
-// thrown, with the source of the refusal. The precedents are read once per run (`await board.admit()`), in memory only;
+// thrown, with the source of the refusal. The precedents are read as the Board opens, at each `await board.admit()` and again after 30 seconds, in memory only;
 // without a network it is Silence, so nothing is refused wrongly. The words stay on this screen: the
 // files and the Wall see only their fingerprint, unless a person lets them.
 import { currentFrame, frames, useIdea, type Idea } from "./ideas.js";

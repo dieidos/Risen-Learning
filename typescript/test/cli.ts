@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main, map } from "../src/cli.js";
+import { main } from "../src/cli.js";
 import { LocalPost } from "../src/index.js";
 import { desktop, post, SEALED, servePost } from "./standin-post.js";
 import { standInKeychain } from "./keychain_stand_in.js";
@@ -61,7 +61,7 @@ async function cli() {
   check("store without its verb: the usage, exit 2", r.code === 2);
 
   r = await run(["login"], open);
-  check("login: the device code said, the token kept at the post", r.code === 0 && r.err.includes("ABCD-EFGH") && r.err.includes("gardée sur ce poste")
+  check("login: the device code said, the token kept at the post", r.code === 0 && r.err.includes("ABCD-EFGH") && r.err.includes("gardée par le poste dieidos")
     && post.items.get("token")?.refresh_token === "refresh-1");
   r = await run(["status"], open);
   check("status: the post ready, the sign-in kept", r.code === 0 && r.out.includes("Poste : prêt") && r.out.includes("Connexion : gardée"));
@@ -89,11 +89,11 @@ async function cli() {
   check("store list once logged out: TOKEN_ABSENT, by name", r.code === 1 && r.err.startsWith("TOKEN_ABSENT"));
 
   r = await run(["status"], closed);
-  check("no post (a closed entry): status says why, in English", r.code === 0 && r.out.includes("Post: none (SDK_OWNER_UNKNOWN)"));
+  check("no post (a closed entry): status says why, in English", r.code === 0 && r.out.includes("NodeHost: none (SDK_OWNER_UNKNOWN)"));
   r = await run(["store", "list"], closed);
   check("no post: store is refused by name (POST_ABSENT), exit 1", r.code === 1 && r.err.startsWith("POST_ABSENT"));
   r = await run(["login", "--endpoint", auth.url], closed, {}, null);
-  check("no post nor keychain: login keeps the token in memory, nothing on stdout", r.code === 0 && !r.out && r.err.includes("No post nor secure store here"));
+  check("no post nor keychain: login keeps the token in memory, nothing on stdout", r.code === 0 && !r.out && r.err.includes("No secure store here"));
   r = await run(["login", "--endpoint", auth.url], closed);
   check("no post: login keeps the sign-in in the system keychain", r.code === 0 && KEYCHAIN.store.size === 1 && r.err.includes("secure store"));
   r = await run(["logout", "--endpoint", auth.url], closed);
@@ -131,16 +131,15 @@ async function cli() {
   });
   check("the built cli.js, with DIEIDOS_DESKTOP_CONFIG: store list at the post", listed.status === 0 && listed.stdout.includes("from-the-launcher"));
   const version = execFileSync(process.execPath, [js, "--version"], { env: { ...process.env, DIEIDOS_DESKTOP_CONFIG: closed } }).toString().trim();
-  check("the built cli.js --version", version === "0.1.2");
+  check("the built cli.js --version", version === "0.1.3");
   const bare = spawnSync(process.execPath, [js], { env: { ...process.env, DIEIDOS_DESKTOP_CONFIG: closed } });
   check("the built cli.js with no command: the usage, exit 2", bare.status === 2 && bare.stderr.toString().includes("risen-learning login"));
 
-  // `risen-learning map` is the Python command's, run from here
-  const said: string[] = [];
-  check("map without Python's package: said by name, exit 3", map(["map"], { err: (l) => said.push(l) }, ["no-such-python-here"]) === 3
-    && said[0].startsWith("MAP_NEEDS_PYTHON"));
-  process.env.PYTHONPATH = [join(__dirname, "..", "..", "..", "python"), process.env.PYTHONPATH].filter(Boolean).join(require("node:path").delimiter);
-  check("map with it: the Python command runs, its exit code", map(["map", "--help"], { err: () => {} }) === 0);
+  // `risen-learning map`, in Node alone: no other program is looked for before the code asks for its indexer
+  const help = spawnSync(process.execPath, [js, "map", "--help"], { env: { ...process.env, PATH: "" }, encoding: "utf8" });
+  check("map --help: its options and its exit codes", help.status === 0 && help.stdout.includes("--accept") && help.stdout.includes("Exit codes"));
+  const wrong = spawnSync(process.execPath, [js, "map", "--nope"], { env: { ...process.env, PATH: "" }, encoding: "utf8" });
+  check("map with an unknown option: the usage, exit 2", wrong.status === 2 && wrong.stderr.includes("unknown option: --nope"));
 
   p.close(); auth.close();
 }

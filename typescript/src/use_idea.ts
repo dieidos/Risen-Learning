@@ -66,7 +66,7 @@ export function useIdea<F extends (...args: any[]) => any>(fn: F): Idea<F> {
     }
     const { session } = frame;
     // a held function, called from the outside, runs only for a caller the team has let in
-    if (frame.parent === undefined && (probed as any).held) session.admitOutside(key, args, frame);
+    if (frame.parent === undefined && (probed as any).held) session.admitOutside(key, args, frame, fn);
     const first: Run = { passage: session.enter(key, args, frame), key, second: false, signalled: false, firstReturn: undefined };
     observer.climb(session, first.passage); // the real stack above, up to the entry
     // on the goal's sign, the outside runs it again; inside, `result()` then gives the first return

@@ -33,6 +33,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -317,6 +318,18 @@ def device_login(meta: dict, say: Callable[[str], None] = print, sleep: Callable
 def browser_login(meta: dict, open_url: Callable[[str], object] | None = None, timeout: float = 300.0,
                   *, client_id: str | None = None) -> Tokens:
     """RFC 8252 §7.3: the consent page in the browser, its answer on the local loopback; PKCE S256."""
+    return _browser_login(meta, open_url, timeout, client_id, SCOPES)
+
+
+def _application_scope(client_id, extra):
+    if (not isinstance(client_id, str) or not re.fullmatch(r"sdk-[a-zA-Z0-9_-]+", client_id)
+            or not isinstance(extra, (tuple, list)) or not 1 <= len(extra) <= 32
+            or any(not isinstance(s, str) or not re.fullmatch(r"app\.[a-zA-Z0-9][a-zA-Z0-9._:-]{0,122}", s) for s in extra)):
+        raise LoginError("invalid_scope", "Invalid application client or permissions")
+    return " ".join(dict.fromkeys([*SCOPES.split(), *extra]))
+
+
+def _browser_login(meta, open_url, timeout, client_id, scope):
     got: dict = {}
 
     class Callback(http.server.BaseHTTPRequestHandler):
@@ -339,7 +352,7 @@ def browser_login(meta: dict, open_url: Callable[[str], object] | None = None, t
     state = secrets.token_urlsafe(16)
     url = meta["authorization_endpoint"] + "?" + urllib.parse.urlencode(_with_resource({
         "client_id": client_id, "redirect_uri": redirect, "response_type": "code", "code_challenge": challenge,
-        "code_challenge_method": "S256", "scope": SCOPES, "state": state}, meta.get("resource")))
+        "code_challenge_method": "S256", "scope": scope, "state": state}, meta.get("resource")))
     worker = threading.Thread(target=srv.handle_request, daemon=True)
     srv.timeout = timeout
     worker.start()
@@ -347,14 +360,21 @@ def browser_login(meta: dict, open_url: Callable[[str], object] | None = None, t
         import webbrowser
 
         open_url = webbrowser.open
-    open_url(url)
-    worker.join(timeout)
-    srv.server_close()
-    if got.get("state") != state or "code" not in got:
+    try:
+        open_url(url)
+        worker.join(timeout)
+    finally:
+        srv.server_close()
+    if (got.get("state") != state or "error" in got or not got.get("code")
+            or (scope != SCOPES and got.get("iss") != meta.get("issuer"))):
         raise LoginError(got.get("error", "access_denied"), "the consent did not come back")
     a = _json(meta["token_endpoint"], _with_resource({"grant_type": "authorization_code", "code": got["code"],
                                                       "redirect_uri": redirect, "client_id": client_id,
-                                                      "code_verifier": verifier}, meta.get("resource")))
+                                                      "code_verifier": verifier}, meta.get("resource")), discovery=scope != SCOPES)
+    if scope != SCOPES and ("error" in a or "_status" in a or not a.get("access_token")
+                            or not isinstance(a.get("scope"), str) or sorted(a["scope"].split(" ")) != sorted(scope.split())
+                            or str(a.get("token_type")).lower() != "bearer" or not isinstance(a.get("access_token"), str)):
+        raise LoginError("invalid_scope", "Application permissions were not granted")
     return _tokens(meta, client_id, a)
 
 
@@ -366,6 +386,13 @@ REFUSED = "invalid_grant"
 def refused_by_the_door(e: BaseException) -> bool:
     """True when the door refused the refresh token itself: never on a cut, a 5xx, a timeout or an unreadable answer."""
     return isinstance(e, LoginError) and e.code == REFUSED
+
+
+def revoked(meta: dict, client_id: str, refresh: str) -> bool:
+    """The sign-in of this refresh token ended at the door (RFC 7009); False when it names no address for it, or refuses."""
+    at = meta.get("revocation_endpoint")
+    return bool(at) and "_status" not in _json(at, {"token": refresh, "token_type_hint": "refresh_token",
+                                                    "client_id": client_id}, timeout=10.0)
 
 
 def renewed(tokens: Tokens) -> Tokens:

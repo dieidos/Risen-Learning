@@ -2,9 +2,19 @@
 
 Use the same SDK version across your team and CI. Python, TypeScript and Rust share a version number and a Map.
 
+## Upgrading to `0.1.3`
+
+Pin the version you test, for example `risen-learning==0.1.3` in Python. Upgrade every program on a computer, so that they share one sign-in.
+
+- Saved Maps do not change. Versions `0.1.2` and `0.1.3` read each other’s Maps.
+- `risen-learning map` comes with each package. The npm package no longer uses Python, so the error `MAP_NEEDS_PYTHON` is gone. [What reads your code](docs/DEVELOPERS.md#at-the-terminal-one-command)
+- New error codes: `LOGOUT_INCOMPLETE` when a sign-in may remain on the computer, and `RATE_LIMITED` when too many programs start within a minute. [What to do for each](docs/ENGINE.md)
+
+From a version before `0.1.2`, follow the steps below first.
+
 ## Upgrading to `0.1.2`
 
-If you build from source, use Rust 1.89 or later. Pin the version you test, for example `risen-learning==0.1.2` in Python.
+If you build from source, use Rust 1.89 or later.
 
 If your project already has a Map:
 
@@ -15,7 +25,7 @@ If your project already has a Map:
 Older Maps open without `salt_mark`. Saving adds this optional field to `map.json` so the SDK can detect a mismatched salt.
 Node and Rust expose the existing error names `MAP_MALFORMED` for an invalid Map and `SALT_MALFORMED` for an invalid salt.
 
-## What stays the same from `0.1.1`, within `0.1.x`
+## What stays the same within `0.1.x`
 
 Each release is checked against the public contract before publication.
 

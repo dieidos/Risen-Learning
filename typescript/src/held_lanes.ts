@@ -18,10 +18,11 @@
 //   A request's JSON carries no byte field (its tags stay): its bytes go in one container, beside it; an answer's come
 //   back the same way.
 import { randomBytes } from "node:crypto";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ownFolder } from "./own_folder.js";
 import { RisenLearningError } from "./browser.js";
 import type { HeldLanes } from "./held.js";
 import { core } from "./ideas.js";
@@ -111,7 +112,7 @@ export class NodeHeldLanes implements HeldLanes {
     let kept: string | null;
     try {
       const chain = this.opts.keychain ?? systemKeychain();
-      mkdirSync(this.root(), { recursive: true, mode: 0o700 });
+      ownFolder(this.root());
       // Never replace an entry that exists but cannot be read.
       kept = this.#locked(KEY_LOCK, () => {
         const present = chain.get();
@@ -170,7 +171,7 @@ export class NodeHeldLanes implements HeldLanes {
   /** Replace the path's file, in one rename, only if it is still `expected` (null: still absent). */
   save(key: string, name: string, record: Kept, expected: Buffer | null): void {
     const dir = this.root();
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    ownFolder(dir);
     const file = join(dir, `${name}.lane`);
     const sealed = core().sealAtRest(Buffer.from(key, "hex"), randomBytes(12), name, containerOf(record));
     this.#locked(name, () => {

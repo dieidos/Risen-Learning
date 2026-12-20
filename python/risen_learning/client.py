@@ -12,6 +12,7 @@ import os
 import re
 import time
 
+from ._approvals import person_changed, renewed_for
 from ._readings import (  # noqa: F401 — served from here too
     Reading,
     WhatIf,
@@ -44,6 +45,7 @@ TOOLS = {
     "write": "blackboard.write",
     "read": "blackboard.read",
 }
+LONGEST_WAIT_S = 65.0  # whatever `Retry-After` says: one wait is never longer
 
 
 class RisenLearningError(RuntimeError):
@@ -102,6 +104,20 @@ class Client:
         self._endpoint = endpoint
 
     @classmethod
+    def login_application(cls, client_id: str, additional_scopes: list[str] | tuple[str, ...], *,
+                          endpoint: str | None = None, open_url=None) -> "Client":
+        """Request registered application permissions in a fresh browser session. Keep access in memory only."""
+        from . import oauth
+        scope = oauth._application_scope(client_id, additional_scopes)
+        endpoint = door(endpoint)
+        meta = oauth.discover(endpoint)
+        tokens = oauth._browser_login(meta, open_url, 300.0, client_id, scope)
+        client = cls(token=tokens.access, endpoint=endpoint, context="personal").use_post(False)
+        client._application_session = True
+        person_changed()
+        return client
+
+    @classmethod
     def login(cls, endpoint: str | None = None, *, device: bool = True, client_id: str | None = None,
               say=print, open_url=None, **options) -> "Client":
         """Signed in by the same OAuth as the connector of mcp.dieidos.io — for the person, on the lanes its agents
@@ -110,20 +126,27 @@ class Client:
         browser page, its answer on a local loopback (`device=False`; `--browser` on the command line). `client_id`: the
         public client to sign in as, else `RISEN_LEARNING_CLIENT_ID`, else `oauth.DEFAULT_CLIENT_ID`; never a registration.
 
-        Without a post, the sign-in is kept in the secure store: one sign-in serves every process,
-        found here, renewed by its refresh token when the door refuses it, asked again only when none is kept, erased by
-        `logout`. Without a secure store it stays in memory, and that is said. With a post, the post keeps it."""
-        from . import kept_sign_in, oauth
+        One sign-in serves every process: found where this computer keeps it, renewed by its refresh token when the door
+        refuses it, asked again only when none is kept, erased by `logout`. The dieidos NodeHost keeps it when it is
+        installed here, else the secure store; without either it stays in memory, and that is said."""
+        from . import _sign_in_at_post, kept_sign_in, oauth
+        from .post import SILENT
 
         client_id = oauth.fixed_client_id(client_id)
         endpoint = door(endpoint)
         client = cls(endpoint=endpoint, **options)
         meta = oauth.discover(endpoint)  # the renewal goes where the door says, never where an entry says
-        if client.post is None:
-            kept = kept_sign_in.load(endpoint, client_id, meta)
-            if kept is not None and not kept.access:  # kept by its refresh token alone: renewed now, and kept again
+        silent = client.post is None and client.post_absent in SILENT
+        if not silent:
+            if client.post is not None:
+                kept, ended = _sign_in_at_post.found(client.post, client_id, meta) or (None, False)
+            else:
+                kept = kept_sign_in.load(endpoint, client_id, meta)
+                ended = kept is not None and not kept.access  # kept by its refresh token alone
+            if kept is not None and ended:  # renewed now, and kept again
                 try:  # once on this machine: another process may renew the same entry at the same moment
-                    kept = kept_sign_in.renewed_kept(endpoint, kept, oauth.renewed, from_store=True)
+                    kept = (_sign_in_at_post.renewed(client.post, endpoint, kept, client._spent) if client.post is not None
+                            else kept_sign_in.renewed_kept(endpoint, kept, oauth.renewed, from_store=True))
                 except Exception as e:  # a refresh the door refuses: sign in again
                     if oauth.refused_by_the_door(e):  # said before the code to type
                         say("The kept sign-in was refused by the door: sign in again.")
@@ -131,18 +154,23 @@ class Client:
                         raise
                     kept = None
             if kept is not None:
-                client._tokens, client._t.access_token, client._from_store = kept, kept.access, True
+                client._signed(kept)
+                if client.post is not None:  # found without a code to type: what leaves with it is said all the same
+                    say(ENGINE_SENDS)
                 return client
         if oauth.door_origin(endpoint) != oauth.door_origin(DEFAULT_ENDPOINT):
             say(f"service: {oauth.door_origin(endpoint)}")  # where the person signs in, said with the code to type
         tokens = (oauth.device_login(meta, say, client_id=client_id, **({"open_url": open_url} if open_url else {}))
                   if device else oauth.browser_login(meta, open_url, client_id=client_id))
+        person_changed()
         client._tokens, client._t.access_token = tokens, tokens.access
         kept_here = client._keep_token()
         client._from_store = kept_here == {"kept": "keychain"}
-        if client._from_store:  # the gesture says, once, what will leave with it
+        if client._from_store or client._signed_at is not None:  # the gesture says, once, what will leave with it
             say(ENGINE_SENDS)
-        if kept_here is None and client.post is None:
+        if silent:
+            say(_sign_in_at_post.NOT_ANSWERING)
+        elif kept_here is None and client.post is None:
             say("No secure store on this machine: the sign-in stays in this process's memory."
                 if not kept_sign_in.available() else
                 "The secure store refused to keep the sign-in: it stays in this process's memory."
@@ -264,6 +292,8 @@ class Client:
     #: A post found, then lost (gone, restarted, or its entry no longer proven): the sign-in it kept is never written
     #: to the secure store in its place.
     _post_lost = False
+    #: The post that keeps this sign-in, renewed there alone, even while it restarts; None when the secure store keeps it.
+    _signed_at = None
     #: The sign-in was read from the secure store or kept there: an entry gone means a `logout`.
     _from_store = False
     #: Why there is no post (`NO_CONFIG`, `POST_UNCLAIMED`…), once looked for; None while there is one.
@@ -271,6 +301,8 @@ class Client:
 
     def use_post(self, post) -> "Client":
         """`False`: never keep anything at a post (the default); a `post.Post`: that one; `None`: found on first use."""
+        if getattr(self, "_application_session", False):
+            post = False
         self._post_choice, self._post_found, self._post = post, False, None
         return self
 
@@ -300,26 +332,42 @@ class Client:
         if self._tokens is None:
             return None
         if self.post is None:
-            if self._post_lost:  # the post kept it: a post lost on the way never hands it to the secure store
+            from .post import SILENT
+            if self._post_lost or self.post_absent in SILENT:  # the post's to keep: never in the secure store in its place
                 return None
             from . import kept_sign_in
 
             return {"kept": "keychain"} if kept_sign_in.save(self._endpoint, self._tokens) else None
-        return self._held("token/put", {"access_token": self._tokens.access,
-                                        **({"refresh_token": self._tokens.refresh} if self._tokens.refresh else {})})
+        from ._sign_in_at_post import keep
+        keep(self.post, self._endpoint, self._tokens)
+        self._signed_at = self.post
+        return {"kept": "post"}
+
+    def _signed(self, tokens) -> None:
+        """Signed in with what this computer keeps: at the post when there is one, else from the secure store."""
+        self._tokens, self._t.access_token = tokens, tokens.access
+        self._signed_at, self._from_store = self.post, self.post is None
+
+    @property
+    def _spent(self) -> set:
+        """The refresh tokens this client used: what a post that could not be told may still show."""
+        return self.__dict__.setdefault("_spent_here", set())
 
     def logout(self) -> bool:
-        """Forget the sign-in: the tokens leave memory and, with a post, the post (`token/delete`); without one, the
-        secure store. True if the post or the secure store held one."""
-        from .post import forget
-
-        client_id = self._tokens.client_id if self._tokens is not None else None
-        held = forget(self)
-        if self.post is None:
-            from . import kept_sign_in, oauth
-
-            held = kept_sign_in.erase(self._endpoint, client_id or oauth.fixed_client_id(None)) or held
-        return held
+        """Forget the sign-in: it leaves memory, the post and the secure store, and ends at the door. True if the post or
+        the secure store held one; `LOGOUT_INCOMPLETE` when one of them may still keep it."""
+        if getattr(self, "_application_session", False):
+            self._t.access_token = None
+            self._t.session = None
+            self._t._initialized = False
+            person_changed()
+            return False
+        from ._sign_in_at_post import forget
+        person_changed()
+        try:
+            return forget(self)
+        finally:
+            person_changed()  # an answer read meanwhile does not serve either
 
     @classmethod
     def resume(cls, endpoint: str | None = None, *, post=None, **options) -> "Client":
@@ -372,7 +420,7 @@ class Client:
                 if e.code != "TOO_FAST" or waits >= self.max_waits:
                     raise
                 if e.retry_after is not None:
-                    time.sleep(e.retry_after)
+                    time.sleep(min(e.retry_after, LONGEST_WAIT_S))
                 elif e.message.startswith("429"):
                     time.sleep(min(2.0 ** waits, 30.0))
                 else:
@@ -395,13 +443,16 @@ class Client:
         with _renewal_lock(self._endpoint, self._tokens.client_id):
             if self._t.access_token != sent:  # another thread of this client renewed it: its token, sent again
                 return
+            before = self._tokens.access
             # another process, or another `Client` here, may have renewed: its tokens, kept; else renewed once on this
-            # machine, under the kept sign-in's lock. With a post, the post holds the tokens and the
-            # secure store is not read: two `Client`s of one post in one process would each renew, the second with a
-            # refresh token already spent — one `Client` per post and process.
+            # machine, under the kept sign-in's lock, at the post that keeps it or in the secure store.
             try:  # a signed-in client renews its access token once, by its refresh token
                 keychain = self.post is None and not self._post_lost  # a post lost on the way never hands it over
-                if keychain:
+                if self._signed_at is not None:
+                    from . import _sign_in_at_post
+
+                    self._tokens = _sign_in_at_post.renewed(self._signed_at, self._endpoint, self._tokens, self._spent)
+                elif keychain:
                     from . import kept_sign_in
 
                     self._tokens = kept_sign_in.renewed_kept(self._endpoint, self._tokens, renewed,
@@ -411,9 +462,11 @@ class Client:
             except LoginError as e:
                 if e.code == "ERASED":  # a logout on this machine: the tokens are forgotten here too
                     self._tokens, self._t.access_token, self._from_store = None, None, False
+                    person_changed()
                 raise RisenLearningError("UNAUTHORIZED", f"the session ended{_cause(e)}: Client.login() again") from None
             self._t.access_token = self._tokens.access
-            if not keychain:
+            renewed_for(before, self._tokens.access)
+            if not keychain and self._signed_at is None:
                 self._keep_token()
 
     def _call_once(self, tool: str, arguments: dict) -> tuple[dict, dict]:
@@ -487,40 +540,4 @@ ENGINE_SENDS = ("Kept on this machine: map.simulate() and map.anticipate() now p
                 "trials' result shapes and verdicts, to the engine, in transit; never a value, a name or the code.")
 
 
-def _kept_sign_in_here(endpoint: str | None = None) -> bool:
-    """A sign-in kept in this machine's secure store for the door: read on this machine alone, no network,
-    never a sign-in asked. False without a secure store, without an entry, or with a door that names none."""
-    from . import kept_sign_in, oauth
-
-    try:
-        endpoint = door(endpoint)
-        k = kept_sign_in._keyring()
-        if k is None:
-            return False
-        name = kept_sign_in.account(endpoint, oauth.fixed_client_id(None))
-        return bool(k.get_password(kept_sign_in.service(name), name))
-    except Exception:  # noqa: BLE001 — a secure store that does not answer keeps nothing
-        return False
-
-
-def _kept_client(endpoint: str | None = None) -> "Client | None":
-    """The Client of the sign-in kept here, renewed by its refresh token if it must be; None when there is none or the
-    door refuses it. Never a code to type, never a page opened: this is no sign-in, only the one kept."""
-    from . import kept_sign_in, oauth
-
-    endpoint = door(endpoint)
-    client_id = oauth.fixed_client_id(None)
-    client = Client(endpoint=endpoint)
-    if client.post is not None:  # with a post here, the post keeps the sign-in, never the store
-        return None
-    client.use_post(False)
-    kept = kept_sign_in.load(endpoint, client_id, oauth.discover(endpoint))
-    if kept is not None and not kept.access:
-        try:
-            kept = kept_sign_in.renewed_kept(endpoint, kept, oauth.renewed, from_store=True)
-        except Exception:  # noqa: BLE001 — refused: no door, and nothing asked (a sign-in is the person's gesture)
-            return None
-    if kept is None:
-        return None
-    client._tokens, client._t.access_token, client._from_store = kept, kept.access, True
-    return client
+from ._kept_client import _kept_client, _kept_sign_in_here  # noqa: E402,F401 — it takes `Client`

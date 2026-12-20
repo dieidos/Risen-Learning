@@ -6,7 +6,7 @@ build-backend = "maturin"
 
 [project]
 name = "risen-learning"
-version = "0.1.2"
+version = "0.1.3"
 description = "A shared Blackboard for AI agents: map what your tests call, catch skipped checks, and share signed evaluation results."
 readme = "README.md"
 license = "Apache-2.0"
@@ -28,7 +28,8 @@ classifiers = [
 ]
 # a person's own paths are held on this machine, what opens them in the secure store: a dependency, so
 # that `pip install risen-learning` alone holds them
-dependencies = ["keyring>=25"]
+# jedi reads the Python code of a Map, in Python
+dependencies = ["keyring>=25,<26", "jedi>=0.20,<0.21"]
 
 # the same command as the desktop installer's
 [project.scripts]

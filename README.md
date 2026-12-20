@@ -2,398 +2,450 @@
 
 **A shared Blackboard for AI agents**
 
-One agent starts. Another takes over. You stay in control.
+One agent can pick up what another has learned. Your decisions stay on record.
 
-[Try four Hello Worlds](#four-hello-worlds) in one run. To test a handoff, [start A, then B](#run-the-two-roles-separately). The Blackboard connects their work. For code, they use the same project Map. For evaluations, B signs in to check the receipt without access to A’s log.
+**[Review code](#for-developers)** · **[Check model results](#for-data-scientists)**
 
-| Example | Agent A | Agent B |
-|---|---|---|
-| [Shop](docs/DEVELOPERS.md#the-shop) | Saves the Map of calls seen in tests. | Restores the access check. Ada sees only `12.5` again. Same Map, exit code 1 → 0. |
-| [Accounts](docs/DEVELOPERS.md#pass-an-open-question-from-agent-a-to-agent-b) | Flags a missing activity date. | Finds the same question. Exit 0 confirms the handoff. The question and account stay open. |
-| [Iris](docs/DATA-SCIENTISTS.md#create-an-iris-and-check-the-prediction) | Signs the corrected results. | Verifies `iris-receipt.json`. Four flowers count. The guess does not. |
-| [HAR](docs/DATA-SCIENTISTS.md#find-the-day-that-needs-review) | Signs results for simulated movements. | Verifies `har-receipt.json`. The receipt identifies days to review, not individual recordings. |
+Your tests pass, but did your agent skip a check? Risen Learning records the calls your tests make and compares them with the version you approved. It also signs evaluation results, so a colleague can check that they haven’t changed without seeing your log.
 
-**Review code** with the [developer guide](docs/DEVELOPERS.md). **Check results** with the [data science guide](docs/DATA-SCIENTISTS.md).
-For responses, data sent and errors, see the [engine reference](docs/ENGINE.md).
+The **Blackboard** is what agents share. For code, it is a Map saved with your project, where Agent B finds Agent A’s open question. For evaluations, it is a signed receipt that B can verify.
 
-<a href=".github/assets/package-light.svg">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/package-dark.svg">
-  <img alt="Start on the Blackboard. Install risen-learning, then run Shop and Accounts to review code, or Iris and HAR to check results and share signed receipts. Try your own rule or dataset next." src=".github/assets/package-light.svg" width="100%">
-</picture>
-</a>
+Risen Learning is the engine behind [dieidos](https://dieidos.io/en). The Blackboard lets agents share what they learned, while people retain control over what happens next.
+
+[Install](#install) · [Try Accounts](#try-accounts-offline) · [Four examples](#four-hello-worlds) · [Data](#data) · [Costs](#what-it-costs) · [Components](#in-this-repository) · [Research](#research)
+
+| Your question | What you can check |
+|---|---|
+| Does my export filter orders by customer? | The Map flags a previously observed check that the export skips. |
+| No activity date. Keep the account open? | B finds one open question. The account stays open. |
+| Must my model always predict a species? | It can abstain when evidence is scarce. |
+| Can I verify the result without seeing the journal? | Check the signed receipt for changes. |
 
 ## Install
 
-Choose one language. For the full run, start in a fresh directory with Git installed. On first use, follow the sign-in prompt and use Google or Microsoft. Iris and HAR need an unlocked system credential store. On Linux, use a desktop session with Secret Service.
+| Language | Command |
+|---|---|
+| [Python 3.12+](python/README.md) | `pip install risen-learning` |
+| [TypeScript · Node.js 20+](typescript/README.md) | `npm install risen-learning` |
+| [Rust 1.89+](rust/README.md) | `cargo add risen-learning` |
 
-Prebuilt Python and Node packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc; 2.34 or later for Node).
+## Try Accounts offline
 
-### Four Hello Worlds
+You run both roles in the same folder. A spots an account with no activity date and asks whether to keep it open. B finds the question on the local Map without adding a duplicate. No LLM, account or plugin is needed for this handoff.
 
-**Python 3.12+** · Use a fresh virtual environment. For the library alone, run `pip install risen-learning`. The examples also need pytest and NumPy.
+Use Python 3.12+ in a fresh virtual environment and a fresh folder, with Git installed. The `[hello]` extra installs the example dependencies, including pytest and NumPy.
 
 ```bash
 pip install "risen-learning[hello]"
-risen-learning hello
+risen-learning hello accounts --handoff agent-a
+risen-learning hello accounts --handoff agent-b
 ```
 
-The summary lists all four results. Any failure gives a nonzero exit code.
-Run one language at a time per account. If you see `GAME_BUSY`, wait for the other run to finish, then retry only the failed example.
+<details><summary>TypeScript</summary>
 
-**Try just one** or [run Accounts locally without signing in](docs/DEVELOPERS.md#try-accounts-locally).
-
-```bash
-risen-learning hello shop
-risen-learning hello accounts
-risen-learning hello iris
-risen-learning hello har
-```
-
-**Bonus** · Draw an iris offline with `risen-learning hello iris --draw`.
-
-<details><summary>TypeScript · Node.js 20+</summary>
-
-Keep npm’s optional dependencies enabled for the system keyring.
+Use Node.js 20+ in a fresh project, with Git installed. This one runs offline.
 
 ```bash
 npm install risen-learning
-npx risen-learning hello
-```
-
-To run just one example, choose a command below.
-
-```bash
-npx risen-learning hello shop
-npx risen-learning hello accounts
-npx risen-learning hello iris
-npx risen-learning hello har
-```
-
-To build from source, install Rust 1.89 or later and run `npm install`, `npm run build:native` and `npm run build` in `typescript/`.
-
-</details>
-
-<details><summary>Rust · Cargo</summary>
-
-To add the library to your project, run `cargo add risen-learning`. To run the examples, use Rust 1.89 or later from the unpacked crate or from `rust/` in a full checkout. Keep the full `examples/` directory. The first run compiles the examples and can take several minutes.
-
-On Linux, the examples also need the D-Bus development files: `sudo apt install libdbus-1-dev pkg-config` (Debian, Ubuntu) or `sudo dnf install dbus-devel pkgconf-pkg-config` (Fedora).
-
-```bash
-cargo run --example hello
-```
-
-For individual examples, see the guides below.
-
-- [Shop and Accounts](docs/DEVELOPERS.md#the-hello-worlds-in-each-language)
-- [Iris and HAR](docs/DATA-SCIENTISTS.md#hello-world-two-datasets-four-gestures)
-
-</details>
-
-If pip tries to build from source, see [prebuilt Python packages](docs/DEVELOPERS.md#install).
-
-### Run the two roles separately
-
-Start A in a fresh demo directory, then run B there using the same language. B checks each receipt in a separate temporary directory. Both roles can use the same signed-in account on one machine.
-
-<details><summary>All four handoffs · choose your language</summary>
-
-**Python**
-
-```bash
-risen-learning hello all --handoff agent-a
-risen-learning hello all --handoff agent-b
-```
-
-**TypeScript**
-
-```bash
-npx risen-learning hello all --handoff agent-a
-npx risen-learning hello all --handoff agent-b
-```
-
-**Rust** · From the unpacked crate or `rust/`
-
-```bash
-cargo run --example hello -- --handoff agent-a
-cargo run --example hello -- --handoff agent-b
-```
-
-</details>
-
-**For an individual handoff**, choose one example below.
-
-For **Shop and Accounts**, keep the same project, working directory and language. The handoff runs locally.
-A saved Map gives no permission to pay or close an account.
-
-For **Iris and HAR**, A sends only the receipt to an authorised reader. B signs in and runs the check in a clean working directory with the SDK installed.
-For Rust, use a separate unpacked crate or checkout. The two agents may use different languages.
-B verifies the signer and checks that a changed copy fails. The signature cannot certify the dataset or the quality of the model.
-
-<details><summary>Python · A and B</summary>
-
-```bash
-# Shop
-risen-learning hello shop --handoff agent-a
-risen-learning hello shop --handoff agent-b
-
-# Accounts
-risen-learning hello accounts --handoff agent-a
-risen-learning hello accounts --handoff agent-b
-
-# Iris
-risen-learning hello iris --handoff agent-a
-# Give iris-receipt.json to B. Run the
-# next command in B’s directory.
-risen-learning hello iris --handoff agent-b
-
-# HAR
-risen-learning hello har --handoff agent-a
-# Give har-receipt.json to B. Run the
-# next command in B’s directory.
-risen-learning hello har --handoff agent-b
-```
-
-</details>
-
-<details><summary>TypeScript (Node.js) · A and B</summary>
-
-```bash
-# Shop
-npx risen-learning hello shop --handoff agent-a
-npx risen-learning hello shop --handoff agent-b
-
-# Accounts
 npx risen-learning hello accounts --handoff agent-a
 npx risen-learning hello accounts --handoff agent-b
-
-# Iris
-npx risen-learning hello iris --handoff agent-a
-# Give iris-receipt.json to B. Run the
-# next command in B’s directory.
-npx risen-learning hello iris --handoff agent-b
-
-# HAR
-npx risen-learning hello har --handoff agent-a
-# Give har-receipt.json to B. Run the
-# next command in B’s directory.
-npx risen-learning hello har --handoff agent-b
 ```
 
 </details>
 
-<details><summary>Rust · A and B</summary>
+<details><summary>Rust</summary>
 
-Run these commands in Bash, from the unpacked crate or `rust/`. Shop and Accounts need an instrumented build to see which functions ran.
+Use Rust 1.89+ and Git. Download the repository and dependencies first. The handoff runs locally without signing in. The first build can take several minutes. The `observe` feature uses compiler coverage to track calls.
+
+**Bash**
 
 ```bash
-# Shop
-RUSTFLAGS="-C instrument-coverage" \
-  cargo run --example hello_dev_shop \
-    --features secure-store,observe \
-    -- --handoff agent-a
-RUSTFLAGS="-C instrument-coverage" \
-  cargo run --example hello_dev_shop \
-    --features secure-store,observe \
-    -- --handoff agent-b
-
-# Accounts
-RUSTFLAGS="-C instrument-coverage" \
-  cargo run --example hello_dev_accounts \
-    --features secure-store,observe \
-    -- --handoff agent-a
-RUSTFLAGS="-C instrument-coverage" \
-  cargo run --example hello_dev_accounts \
-    --features secure-store,observe \
-    -- --handoff agent-b
-
-# Iris
-cargo run --example hello_dts_iris \
-    --features secure-store \
-    -- --handoff agent-a
-# Give iris-receipt.json to B. Run the
-# next command in B’s directory.
-cargo run --example hello_dts_iris \
-    --features secure-store \
-    -- --handoff agent-b
-
-# HAR
-cargo run --example hello_dts_har \
-    --features secure-store \
-    -- --handoff agent-a
-# Give har-receipt.json to B. Run the
-# next command in B’s directory.
-cargo run --example hello_dts_har \
-    --features secure-store \
-    -- --handoff agent-b
+git clone https://github.com/dieidos/Risen-Learning
+cd Risen-Learning/rust
+export RUSTFLAGS="-C instrument-coverage"
+cargo run --example hello_dev_accounts \
+  -F observe -- --handoff agent-a
+cargo run --example hello_dev_accounts \
+  -F observe -- --handoff agent-b
 ```
+
+**PowerShell**
+
+```powershell
+git clone https://github.com/dieidos/Risen-Learning
+cd Risen-Learning/rust
+$env:RUSTFLAGS = "-C instrument-coverage"
+cargo run --example hello_dev_accounts `
+  -F observe -- --handoff agent-a
+cargo run --example hello_dev_accounts `
+  -F observe -- --handoff agent-b
+```
+
+`RUSTFLAGS` turns on call coverage for this terminal. Close it when finished.
 
 </details>
 
-More on [the local handoffs](docs/DEVELOPERS.md#local-handoffs-on-the-blackboard) and [receipt verification](docs/DATA-SCIENTISTS.md#let-another-agent-verify-the-receipt).
+> `agent-a: No activity date. Keep the account open? Saved one open question on the Blackboard.`
+>
+> `agent-b: found A's question on the Blackboard. No activity date. Keep the account open? No duplicate. Decision pending. Account unchanged.`
 
-**Four Hello Worlds. Invent the fifth.** Change the rule in Shop or try your own measurements in Iris.
-Which decisions should a person make? What can another agent verify?
+Run B again to check the same question. To restart with A, use a fresh folder. For Rust, use a fresh copy of the example project.
+
+<a href=".github/assets/accounts-light.svg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/accounts-dark.svg">
+  <img alt="Agent A saves a question on the Blackboard. Agent B checks the same Map and finds the question. No duplicate. The question stays open and the account is unchanged." src=".github/assets/accounts-light.svg" width="100%">
+</picture>
+</a>
 
 ## For developers
 
-Compare the calls your tests observed with the Map saved in the project. [Run the check in CI](docs/DEVELOPERS.md#in-your-ci-in-four-steps) without signing in.
+### Every test passes. What changed?
 
-Shop uses the native SDK in each language. The separate `risen-learning map` command requires the Python package, even when launched from Node.
+Ada ordered 12.5 and Bob ordered 4.0. The test only checks that Ada’s export **starts** with 12.5. It will still pass if Bob’s order appears next.
+
+Mark the export and the access check, `orders`. The Map records calls observed during tests in `.risen-learning/`. Here is the original code.
+
+```python
+from risen_learning import use_idea, use_map
+
+board = use_map()
+
+def rows():
+    return [("ada", 12.5), ("bob", 4.0)]
+
+@use_idea
+def orders(user):
+    return [r for r in rows() if r[0] == user]
+
+@use_idea
+def export(user):
+    visible = orders(user)
+    return ";".join(str(v) for _, v in visible)
+
+assert export("ada").startswith("12.5")
+print(board.simulate())
+```
+
+<details><summary>TypeScript</summary>
+
+```ts
+import { useIdea, useMap } from "risen-learning";
+
+const board = useMap();
+function rows(): [string, number][] {
+  return [["ada", 12.5], ["bob", 4.0]];
+}
+const orders = useIdea(function orders(user: string) {
+  return rows().filter(([owner]) => owner === user);
+});
+const exportCsv = useIdea(function exportCsv(user: string) {
+  const visible = orders(user);
+  return visible.map(([, v]) => v.toFixed(1)).join(";");
+});
+
+if (!exportCsv("ada").startsWith("12.5"))
+  throw new Error("Missing Ada’s order");
+console.log(String(board.simulate()));
+```
+
+</details>
+
+<details><summary>Rust</summary>
+
+```rust
+use risen_learning::{use_idea, use_map};
+
+type Rows = Vec<(String, f64)>;
+fn rows() -> Rows {
+    vec![("ada".into(), 12.5), ("bob".into(), 4.0)]
+}
+fn orders(user: String) -> Rows {
+    rows().into_iter().filter(|r| r.0 == user).collect()
+}
+fn export(user: String) -> String {
+    let visible: Rows = use_idea(orders).impact(user);
+    visible.iter().map(|r| format!("{:?}", r.1))
+        .collect::<Vec<_>>().join(";")
+}
+fn main() {
+    let board = use_map();
+    let csv: String = use_idea(export).impact("ada".to_owned());
+    assert!(csv.starts_with("12.5"));
+    println!("{}", board.simulate());
+}
+```
+
+</details>
+
+For [TypeScript](typescript/README.md#every-test-passes-what-changed) or [Rust](rust/README.md#every-test-passes-what-changed), follow the setup for your language. For Python, save the code as `shop.py` in a Git project.
+
+```bash
+python shop.py
+risen-learning map --save
+```
+
+If redirected output on Windows raises `UnicodeEncodeError`, run `python -X utf8 shop.py`.
+
+Expect exit code `2` on the first save. The reference Map was written successfully. Review the listed calls. Keep this reference for both runs below.
+
+An agent then replaces the call to `orders` with `rows()` when assigning `visible`. Both versions pass the prefix test. Run the code again. It prints the two changes below, and `risen-learning map simulate` exits with 1.
+
+| Revision | Path | Ada’s export | Exit code |
+|---|---|---|---|
+| A saves the reference | `export → orders → rows` | `12.5` | 2 · saved, new calls await review |
+| B tries the shortcut | `export → rows` | `12.5;4.0` | 1 · two changes to fix |
+| B restores the filter | `export → orders → rows` | `12.5` | 0 · matches |
+
+> `bypassed check: export reaches rows without passing through orders`
+>
+> `changed result: export now returns something else`
+
+Restore the filter and check that Ada’s **entire** export equals `12.5`. Run the example again, then run `risen-learning map simulate` or `npx risen-learning map simulate` in Node.js. Expect exit code `0`. TypeScript calls the export `exportCsv`. [Run Shop](docs/DEVELOPERS.md#the-shop) for the full example.
+
+<a href=".github/assets/shop-light.svg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/shop-dark.svg">
+  <img alt="All tests pass. Can Ada see Bob’s order? A duplicate and an export that skips orders each return 1, then 0 after correction. Ada sees 12.5 again. A new caller’s payment stays held until a teammate decides." src=".github/assets/shop-light.svg" width="100%">
+</picture>
+</a>
+
+### In your CI
+
+No account needed. Keep `map --save` out of CI. It accepts duplicates and changed results as part of the baseline. Only a skipped check blocks the save.
+
+Run the tests and inspect the Map locally. After review, save the reference and commit `.risen-learning/`. On each pull request, run the tests and compare against that reference.
+
+[Python CI](python/README.md#in-your-ci) · [TypeScript CI](typescript/README.md#in-your-ci) · [Rust CI](rust/README.md#in-your-ci)
 
 | Exit code | What to do |
 |---|---|
 | 0 | Continue. The run matches the approved Map. Other bugs may still exist. |
-| 1 | Check for a duplicate or a change in behaviour. Fix the code and rerun. |
-| 2 | Ask a person to review a new call. |
-| 3 | Resolve the problem that prevented the comparison. |
+| 1 | Fix a duplicate, a skipped check or a changed result, then rerun. |
+| 2 | Ask a person to review a new call, caller or question. |
+| 3 | The comparison could not finish. The message says why. |
 
-Review changes to `.risen-learning/` like code. Running `risen-learning map --save` approves a new baseline. It accepts duplicates and changed results too. Only a bypassed check is refused.
+**With your own agent** · Ask it to run the tests and the comparison command for your language after each change. Code 1 tells it what to fix. With code 2, a person decides.
 
-With a saved sign-in, `map.simulate()` can send a numbered graph, result shapes and test verdicts.
-`map.anticipate()` can send those summaries and redraws the Map locally. Neither sends code, names or raw values.
-The SDK skips the entire game request above 32 trials or 256 steps.
-In TypeScript, every `await`, including an implicit one, can trigger the request. Automatic advice leaves the CI exit code unchanged.
+TypeScript downloads its code reader from npm on first use. Rust uses `rust-analyzer`. In Python, `risen-learning map` reads your Python code and never runs it. For a project in several languages, see [what reads your code](docs/DEVELOPERS.md#at-the-terminal-one-command).
 
-**Duplicated logic.** Two functions under `use_idea` that give the same results on every input your tests gave both.
-An agent adds `line_sum()`, which answers like `total()`. Your CI fails:
+<details><summary>Ask about missing tax information</summary>
+
+Inside a marked export, record a question if the country is missing. The export continues.
 
 ```python
-from risen_learning import (
-    use_idea,
-    use_map,
-)
-
-map = use_map()
-# Only wrapped functions are compared.
-# Here line_sum copies total.
-line_sum = use_idea(line_sum)
-map.simulate()
+use_choice("no country: which tax applies?")
 ```
-> `duplicate: 1, to correct`
->
-> `- duplicate: line_sum and total give the same results (seen: no Map committed yet)`
->
-> `code 1`
 
-**A skipped access check.** The agent rewrites `export()` to read the store itself. Every test passes; your CI
-fails:
+[See the complete tax example](docs/DEVELOPERS.md#in-your-code-eight-words).
+
+</details>
+
+<details><summary>Preview the Map without a run</summary>
+
+Open the [full Shop example](docs/DEVELOPERS.md#the-shop). It records separate runs for `total` and `pay`. Exclude the run containing `total` to see which calls remain. The saved Map stays intact.
 
 ```python
-# Track the access check.
-orders = use_idea(orders)
-map.simulate()
+print(map.anticipate(without=total))
 ```
-> `contradiction: 2, to correct`
->
-> `- bypassed check: export reaches rows without passing through orders (seen since the committed Map)`
->
-> `- changed result: export now returns something else (seen since the committed Map)`
->
-> `code 1`
 
-**Unreachable code.** Code nothing calls any more is flagged as a silo, shown to you, never removed by itself:
-
-```python
-replayed = map.simulate()
-```
-> `silo: 1 to look at, not proven: nothing is taken out`
+> `Ideas (passages): pay (1)`
 >
-> `code 0: to look at, nothing closes`
+> `Flows: none`
 
-Signed in, `map.simulate()` asks ai.dieidos.io to prove it, and says the proof; the code stays 0 until you ask by hand,
-`replayed.prove(client)` (`client = Client.login()`), which makes it 1. Only numbers cross.
+The preview shows one call to `pay` and no calls between functions.
 
-**A new caller of a payment.** Put `pay()` under approval: a direct call from a new caller waits for approval:
+</details>
+
+<details><summary>Find duplicates and isolated code</summary>
+
+A second function that matches `total` on inputs tested with both is a possible duplicate. Other inputs may differ. A silo is code the project index shows no caller for. Review its use before removing it. A possible silo alone leaves the exit code at 0. See [how Shop and Accounts check changes](docs/DEVELOPERS.md#the-account-service).
+
+<a href=".github/assets/words-light.svg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/words-dark.svg">
+  <img alt="Mark a function, open the Map, list questions for a person, preview selected runs or compare changes. A comparison can flag a duplicate, a contradiction or a possible silo." src=".github/assets/words-light.svg" width="100%">
+</picture>
+</a>
+
+</details>
+
+<details><summary>Hold a payment for a new caller</summary>
+
+**Requires team sign-in.** A new direct caller waits for another teammate’s approval. A call inside another marked function runs and appears on the Map for review. Your code declares `who`. The SDK does not authenticate that label.
+
+Wrap your payment function as shown in the team example. In TypeScript, call `await board.admit(pay)` before the direct call.
 
 ```python
 pay = use_choice(pay)
-pay("ada", 10)
-```
-```
-pay('ada', 10) → Held
 ```
 
-The full tour, word by word, signed in to ai.dieidos.io: an online shop, where one path moves
-money (`risen-learning hello shop`), and an account service, where one path deletes accounts
-(`risen-learning hello accounts`). They, the terminal, the CI recipe and each language:
-[docs/DEVELOPERS.md](docs/DEVELOPERS.md#hello-world-two-projects-eight-words).
+Post the outbox through the dieidos plugin and retry after approval. An approval is cached for 30 seconds. In TypeScript, call `await board.admit(pay)` again to refresh it. A failed approval check leaves the call on hold. Rust signals a hold by panicking. [Full payment example and approval workflow](docs/DEVELOPERS.md#hold-a-payment-for-a-new-caller)
+
+</details>
+
+[Developer guide](docs/DEVELOPERS.md) · [CI recipes](docs/DEVELOPERS.md#ci-recipes-by-language) · [Merge two Maps](docs/DEVELOPERS.md#merge-two-maps)
 
 ## For data scientists
 
-An agent reruns your evaluation and the score changes. Read your log as a table. Preview the score without selected cases.
-Add a correction without erasing the original. Request a signed receipt with `decide()`. Another agent can check it with `decide(receipt=…)`.
+**[Can my model abstain?](#iris)** · **[Can a colleague verify my results?](#correct-and-verify-an-evaluation)**
 
-**Try your own evaluation.** Run `python examples/your_turn.py` from the repository’s `python/` directory. The script and its data loader require the checkout.
-The example counts 13 correct answers in 15 trials. With 1 for a match and −1 for an error, the signed mean is 11/15.
-The script uses pandas and the Arrow extra. The CSV version below uses the base package.
+### Iris
+
+A school learns from labelled examples. `School` defines measurements and allowed answers, a `Moment` records a labelled observation and an `Ask` supplies measurements for a prediction.
+
+In the [documented Iris run](docs/DATA-SCIENTISTS.md#create-an-iris-and-check-the-prediction), the school learned from 150 flowers. These are observations from that run.
+
+| Query | Answer |
+|---|---|
+| First labelled flower (index 0) | `1` · setosa |
+| Sepal from flower 100 and petal from flower 0, `[6.3, 3.3, 1.4, 0.2]` cm | `Silence` · a person decides |
+
+The first flower was in the training set. A separate exploratory study held out each of the 150 flowers once, in five groups. The abstention rule was developed on these same flowers. Risen Learning and nearest neighbour each answered 112 times and got 109 and 111 right respectively.
+
+On 5,000 random combinations, Risen Learning answered 393 times and nearest neighbour 2,213 times. These combinations have no reference labels. They measure how often each method answers.
+
+[Measures and reproducibility](docs/DATA-SCIENTISTS.md#measures-and-reproducibility)
+
+**Online examples** require Google or Microsoft sign-in and an unlocked credential store for personal logs. On Linux use a desktop session with Secret Service. [What the engine receives](#data)
+
+| Language | Before you start |
+|---|---|
+| [Python](python/README.md#iris) | For DataFrames, install `"risen-learning[arrow]"` and pandas. |
+| [TypeScript](typescript/README.md#iris) | Use Node.js with npm’s optional dependencies enabled. |
+| [Rust](rust/README.md#iris) | Enable `secure-store`. On Linux, install the D-Bus development files. |
+
+<details><summary>Try a separate four-flower example in Python</summary>
+
+This smaller school may give different answers.
 
 ```python
-from examples import iris_data
-from risen_learning import Client
+from risen_learning import (
+    Ask,
+    Client,
+    Moment,
+    School,
+)
 
-# Take 15 of Fisher's 150 irises.
-flowers = iris_data.measures()[::10]
-rl = Client.login(session="your-turn")
-results = rl.trail("1nn-iris")
-# Predict from the nearest of the
-# other 14 flowers.
-for i, (cm, species) in enumerate(
-    flowers
-):
-    others = (
-        flowers[:i] + flowers[i + 1 :]
+rl = Client.login(context="personal")
+school = rl.trail("my-school")
+allowed = (1, 2)  # 1 setosa, 2 versicolor
+
+school.write(
+    outcome=School(
+        axes=["petal length", "petal width"],
+        actions=allowed,
     )
-    nearest = min(
-        others,
-        key=lambda o: sum(
-            (a - b) ** 2
-            for a, b in zip(o[0], cm)
-        ),
-    )
-    results.write(
-        outcome=1
-        if nearest[1] == species
-        else -1,
-        confidence=1.0,
-    )
-results.read().to_csv("your_turn.csv")
-# Read without the first five results.
-# The log stays unchanged.
-results.read(omissions=range(5))
-receipt = results.decide()["receipt"]
-results.decide(receipt=receipt)[
-    "verified"
-]
+)
+# Four labelled flowers, scaled to [0, 1]
+school.write(
+    outcome=[
+        Moment(0, traits, species, allowed, 1.0, "lived")
+        for traits, species in [
+            ((0.07, 0.04), 1),
+            ((0.08, 0.04), 1),
+            ((0.63, 0.54), 2),
+            ((0.59, 0.58), 2),
+        ]
+    ]
+)
+# 1, 2 or None
+(species,) = school.deliberate(
+    acts=[Ask(0, (0.61, 0.56), allowed)]
+)
+print(species or "A person decides.")
 ```
 
-**Correct a result without losing its history.** `results.decide(erratum=(3, 1))`; line 3 stays written.
+</details>
 
-The full tour: an iris created from Fisher's 1936 measurements (`risen-learning hello iris`), and an activity
-recognised from a phone at the waist, on windows made up in the script (`risen-learning hello har`):
-[docs/DATA-SCIENTISTS.md](docs/DATA-SCIENTISTS.md#hello-world-two-datasets-four-gestures).
+<details><summary>Try 15 real irises</summary>
 
-## Sign in
+From a checkout, run `python examples/your_turn.py` in `python/`. The script runs its own nearest-neighbour model, logs 13 correct answers out of 15 and signs the results. With 1 for a match and −1 for an error, the signed mean is 11/15. Replace that model with yours. The script needs a sign-in, pandas and the Arrow extra. [See the code in the guide](docs/DATA-SCIENTISTS.md#your-own-evaluation).
 
-You can trace tests, save a Map and run CI without an account. Sign in with Google or Microsoft to share team decisions or sign results.
+</details>
 
-**Terminal** · Run `risen-learning login` and enter the code on the dieidos page. Use `risen-learning login --browser` for browser sign-in or `risen-learning logout` to sign out.
+<details><summary>Draw your own iris offline · Python</summary>
 
-**In your code** · Use `Client` for synchronous calls or `AsyncClient` for asynchronous calls in [Python](docs/ENGINE.md#python-async-client), [Node.js](docs/ENGINE.md#typescript) and [Rust](docs/ENGINE.md#rust-async-client). For team access, check the team name on the consent page. For personal access, enter the code on the dieidos page.
+With `risen-learning[hello]`, enter sepal length and width, then petal length and width in centimetres. This draws an SVG without predicting a species.
 
-**Python**
+```bash
+risen-learning hello iris --draw 6.1 2.8 4.7 1.2
+```
 
-| Action | Call |
-|---|---|
-| Team | `Client.login()` |
-| Personal | `Client.login(context="personal")` |
-| Reuse a saved session | `Client.login()` again |
-| Sign out | `rl.logout()` |
+<img alt="Three irises in colour and your new flower in pencil, all drawn to the same scale" src=".github/assets/iris-four.png" width="100%">
+
+</details>
+
+<details><summary>Pass an Iris receipt from Python to Rust</summary>
+
+A runs this in a fresh Python folder with Git installed.
+
+```bash
+pip install "risen-learning[hello]"
+risen-learning hello iris --handoff agent-a
+```
+
+Give B only `iris-receipt.json`. B puts it in a clean, unpacked Rust crate or a fresh checkout’s `rust/` directory, signs in when prompted and runs this single command with Rust 1.89+.
+
+```bash
+cargo run --example hello_dts_iris -F secure-store -- --handoff agent-b
+```
+
+B checks four results after correction. The earlier guess does not count. A changed receipt fails verification.
+
+</details>
+
+### Human activity recognition (HAR)
+
+The [activity example](docs/DATA-SCIENTISTS.md#find-the-day-that-needs-review) simulates daily movements. One agent signs the results. Another checks the receipt and identifies days to review without seeing individual recordings.
+
+<details><summary>Compare the simulation with studies on real movements</summary>
+
+The separate UCI HAR studies use recordings from eight participants. Coverage measures how often the model answered. Accuracy among answers excludes abstentions.
+
+<a href=".github/assets/har-light.svg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/har-dark.svg">
+  <img alt="The Hello World uses simulated movements. Two separate UCI HAR studies with eight participants measured abstention on walking and accuracy on answered windows." src=".github/assets/har-light.svg" width="100%">
+</picture>
+</a>
+
+</details>
+
+### Correct and verify an evaluation
+
+Try this with your own results. Choose an unused journal name in place of `my-eval`. The preview omits the third result (index 2) temporarily. The correction adds a record and preserves the original. Reusing the name appends another batch, while index 2 still refers to the first batch. Use a new name to repeat the example.
+
+```python
+from risen_learning import Client
+
+rl = Client.login(context="personal")
+results = rl.trail("my-eval")
+
+# 1 right, -1 wrong, 0 no answer
+for outcome in (1, 1, -1, 1):
+    results.write(
+        outcome=outcome,
+        confidence=1.0,
+    )
+results.read().to_csv("my-eval.csv")
+
+# What if the third were missing?
+# The log stays unchanged.
+print(results.read(omissions=[2]))
+
+# Correct it. The original stays.
+results.decide(erratum=(2, 1))
+
+# Sign the results. Check the receipt.
+receipt = results.decide()["receipt"]
+check = results.decide(receipt=receipt)
+print(check["verified"])  # True
+```
+
+To convert the table, call `results.read().to_pandas()`.
 
 <details><summary>TypeScript</summary>
-
-In a Node.js script, use `Client` to work with an evaluation log. Each call blocks the calling thread. Use `AsyncClient` in a server request handler.
 
 ```ts
 import { Client } from "risen-learning";
@@ -403,96 +455,192 @@ const rl = Client.login({
 });
 try {
   const results = rl.trail("my-eval");
-  // Work with the personal log here.
+
+  // 1 right, -1 wrong, 0 no answer
+  for (const outcome of [1, 1, -1, 1] as const)
+    results.write({
+      outcome,
+      confidence: 1
+    });
+  console.log(
+    results.read().toRecords()
+  );
+
+  // What if the third were missing?
+  // The log stays unchanged.
+  console.log(
+    results.read({ omissions: [2] })
+  );
+
+  // Correct it. The original stays.
+  results.decide({ erratum: [2, 1] });
+
+  // Sign the results. Check the receipt.
+  const { receipt } = results.decide();
+  const check =
+    results.decide({ receipt });
+  console.log(check.verified); // true
 } finally {
   rl.close();
 }
 ```
 
-`close()` releases the worker and keeps your session. To sign out, call `rl.logout()` before closing. [Record and verify a result](docs/DATA-SCIENTISTS.md#typescript).
+`close()` releases the worker and keeps your session.
 
 </details>
 
 <details><summary>Rust</summary>
 
-| Action | Call |
-|---|---|
-| Team | `Client::login(None, None)?` |
-| Personal | `Client::login(None, None)?.context("personal")` |
-| Reuse a saved session | `Client::login(None, None)?` again, with the `secure-store` feature |
-| Sign out | `rl.logout()?` |
+```rust
+use risen_learning::{Client, Error};
+
+fn main() -> Result<(), Error> {
+    let rl = Client::login(None, None)?
+        .context("personal");
+    let results = rl.trail("my-eval")?;
+
+    // 1 right, -1 wrong, 0 no answer
+    for outcome in [1, 1, -1, 1] {
+        results.write(outcome, Some(1.0))?;
+    }
+    println!("{}", results.read()?.to_csv()?);
+
+    // What if the third were missing?
+    // The log stays unchanged.
+    println!(
+        "{}",
+        results.read_supposing(&[], &[2])?
+    );
+
+    // Correct it. The original stays.
+    results.decide_erratum(2, 1)?;
+
+    // Sign the results. Check the receipt.
+    let signed = results.decide()?;
+    let check = results
+        .decide_receipt(&signed["receipt"])?;
+    println!("{}", check["verified"]); // true
+    Ok(())
+}
+```
 
 </details>
-
-- **Browser sign-in** uses a local callback. Pass `device=False` in Python, `{ device: false }` with `AsyncClient` in TypeScript or `Some(false)` in Rust.
-- **Session storage** · The SDK uses the system secure store so your processes can reuse the session. `Client.login()` refreshes it when needed. Signing out clears it. If no secure store is available, the SDK warns you and keeps the session in memory only.
-- **Service address** · Set `RISEN_LEARNING_URL` to override `https://ai.dieidos.io`. Use HTTPS, or HTTP on `127.0.0.1` or `[::1]`. Other schemes are refused before connecting (`DOOR_REFUSED`). Each service has its own sign-in.
-- **What you keep locally** is encrypted on this machine; what opens it is kept in the secure store. Without
-  one, a personal path is refused (`SECURE_STORE_UNAVAILABLE`). Each machine keeps its own; nothing is synchronised.
-
-## The receipt
 
 <a href=".github/assets/receipt-light.svg">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/receipt-dark.svg">
-  <img alt="A sends B a signed receipt. B signs in and checks the signature. If it is invalid, B can request another copy and check again. A valid signature confirms the results are unchanged, but they may still be wrong." src=".github/assets/receipt-light.svg" width="100%">
+  <img alt="A sends B a signed receipt. B signs in and checks the signature. If it is invalid, B asks for another copy. A valid signature confirms the results are unchanged, but they may still be wrong." src=".github/assets/receipt-light.svg" width="100%">
 </picture>
 </a>
 
-Agent A saves the receipt and shares it with B. B signs in separately and checks the signature with
-`decide(receipt=…)`. The encrypted trail stays on A’s machine. A correction adds a new record.
+The signature confirms the integrity of the recorded outcomes and confidence. It cannot establish model accuracy, who requested the evaluation or when.
 
-- The signature covers the recorded results. It cannot establish who requested them, when, or whether they are right.
-- It binds the outcomes and confidences you wrote: nothing of your data, your model or your code.
-- Anyone verifies it with the SDK, through ai.dieidos.io. The receipt carries no credential: whoever checks it signs in
-  with their own account.
+[Data science guide](docs/DATA-SCIENTISTS.md) · [Measures and reproducibility](docs/DATA-SCIENTISTS.md#measures-and-reproducibility)
 
-## What it costs
+## Four gestures
 
-- **SDK**: all four gestures cost 0 credits. The rate limit is 2,000 calls per minute per person.
-- **Plugin**: Write and Read cost 0 credits. Decide and Deliberate cost 10 credits per result.
-  When enabled, the cap is 150 credits per person per 24 hours.
-- Local tracing and comparison work offline. With a saved sign-in, the SDK can also ask the engine
-  about the graph and trials. These requests cost 0 credits and count towards the 2,000 calls/min limit.
+[dieidos](https://dieidos.io/en) separates reading context, considering a decision and authorising action (**READ → THINK → WRITE**). The SDK’s four gestures are operations you can use on an evaluation journal. These calls use Python.
+
+| Gesture | On the journal | Example |
+|---|---|---|
+| Write | Record a result | `results.write(outcome=1, confidence=1.0)` |
+| Read | Inspect the journal | `snapshot = results.read()` |
+| Deliberate | Check a recorded fingerprint | `results.deliberate(fingerprint=snapshot.fingerprint, acts=snapshot.acts)` |
+| Decide | Request a signed receipt | `results.decide()` |
+
+<a href=".github/assets/trail-light.svg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/trail-dark.svg">
+  <img alt="Write a result, read your log, check a previous record and sign a receipt. A correction adds a new entry. A colleague can check the receipt without your local log." src=".github/assets/trail-light.svg" width="100%">
+</picture>
+</a>
+
+## Four Hello Worlds
+
+<a href=".github/assets/package-light.svg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/package-dark.svg">
+  <img alt="Start on the Blackboard. Install risen-learning, then run Shop and Accounts to review code, or Iris and HAR to check results and share signed receipts." src=".github/assets/package-light.svg" width="100%">
+</picture>
+</a>
+
+| Example | Agent A | Agent B |
+|---|---|---|
+| [Shop](docs/DEVELOPERS.md#the-shop) | Saves the Map of calls seen in tests. | Restores the access check. Ada sees only her own order again. Exit code 1 → 0. |
+| [Accounts](docs/DEVELOPERS.md#pass-an-open-question-from-agent-a-to-agent-b) | Flags a missing activity date. | Finds the same question. The question and the account stay open. |
+| [Iris](docs/DATA-SCIENTISTS.md#create-an-iris-and-check-the-prediction) | Signs the corrected results. | Verifies the receipt. Four flowers count. The guess does not. |
+| [Activities · HAR](docs/DATA-SCIENTISTS.md#find-the-day-that-needs-review) | Signs results for simulated movements. | Verifies the receipt and finds the days to review, not individual recordings. |
+
+For the full set, [sign in and prepare secure storage](#iris). On Linux, install the D-Bus development files before compiling the Rust examples.
+
+| Language | Run all four |
+|---|---|
+| [Python](python/README.md#four-hello-worlds) | `risen-learning hello` |
+| [TypeScript](typescript/README.md#four-hello-worlds) | `npx risen-learning hello` |
+| [Rust](rust/README.md#four-hello-worlds) | `cargo run --example hello` from `rust/` |
+
+The summary lists all four results. Any failure gives a nonzero exit code. If you see `GAME_BUSY`, another run is using your account: wait for it to finish, then retry.
+
+**Run the roles separately.** Use the same folder and language for [Accounts](#try-accounts-offline) and [Shop](docs/DEVELOPERS.md#pass-a-map-from-agent-a-to-agent-b). For [Iris](#iris) and [HAR](docs/DATA-SCIENTISTS.md#let-another-agent-verify-the-receipt), send only the receipt. B signs in and verifies it in a clean folder using any supported language.
+
+**Invent the fifth.** Change the rule in Shop or try your own measurements in Iris. Which decisions should a person make? What can another agent verify?
+
+## Sign in
+
+Sign in to ask your team for approval or sign evaluation results. The SDK requests read and write access to your Blackboard by default.
+
+You can reuse a saved sign-in across Python, TypeScript and Rust on this computer. Personal logs require secure storage.
+
+If a [registered application](docs/ENGINE.md#registered-applications) needs additional permissions, you decide whether to grant the requested access. Its session stays separate from your ordinary sign-in.
+
+See the sign-in examples for [Python](python/README.md#sign-in), [TypeScript](typescript/README.md#sign-in) and [Rust](rust/README.md#sign-in).
+
+[Sessions, service addresses and retries](docs/ENGINE.md#sign-in-and-retries)
 
 ## Data
 
-Tracing keeps source code and raw test values local. The committed Map contains fingerprints and the repository
-salt. Someone with access to both can guess values from a small set of possibilities. Signed-in analysis can
-send a numbered graph, result shapes and pass/fail verdicts.
+| Use | Kept locally | Sent to the engine | What B receives |
+|---|---|---|---|
+| Offline handoff | Project Map and open questions | Nothing | Same project and Map |
+| Signed-in analysis | Source, names and raw test values | May include a numbered graph, result shapes, verdicts and opaque question IDs | Shared project files |
+| Personal evaluation | Encrypted journal | Journal name, outcomes and confidence for processing | Only the receipt you share |
+| School | Your source dataset | Journal name, axis names, feature values, allowed actions, labels, rewards and the origin you provide | No automatic transfer to B |
 
-Evaluation requests carry outcomes and confidence. School lessons include the features you provide.
-Personal trails are encrypted locally. The operating system protects the encryption secret in its secure store.
-[Read what the relay retains](https://risen-learning.com/en/privacy/).
+Your personal journal is encrypted on your machine. Online operations, including reading an existing journal, send its recorded data and seal to the engine for processing.
 
-## What the SDK does, and does not
+For an existing school, the SDK sends its saved state. Previously stored lesson blocks stay on your machine.
 
-The SDK includes no LLM. It uses your tests and code index to map calls and the checks you mark. For signed-in analysis, the service receives the call graph, result shapes and test verdicts in transit. Your source code, names and values stay local.
+When you verify a signed receipt, the SDK sends the receipt to the engine. If you use a dieidos NodeHost, it can also keep a copy of the signed receipts you generate.
 
-| What the SDK does | Where it stops |
-|---|---|
-| Flags changes since the committed Map for human review. | It cannot tell you whether a function is useful. |
-| Holds a new caller’s direct call to a protected function for approval. | Calls inside other tracked functions can run and appear on the Map for review. |
-| Records the caller your code declares with `who=`. | It does not authenticate that identity. |
-| Adds corrections to your evaluation log. | Earlier entries stay intact. |
-| Signs results for any signed-in reader to verify at ai.dieidos.io. | A receipt does not establish accuracy, who asked or when. |
+With a saved session, simulation can send a numbered call graph, result shapes and test verdicts. A preview can send the shapes and verdicts for the runs you keep. The SDK can also send opaque IDs to check whether a question or a protected call has been approved. Map analysis keeps source code, function names and raw test values on your machine.
 
-### Looking ahead · the rhizome
+The names you give journals and sessions reach the service. Keep personal details out of them.
 
-**Who should take on the next task?** The Blackboard keeps track of choices, their conditions and
-outcomes. The goal is for AI to learn, over time, who to entrust with the work. You can limit or withdraw a delegation.
+In TypeScript, reading `map.simulate()` or `map.anticipate()` synchronously stays local. Awaiting the result can contact the engine. This includes returning it from an async function. The CLI can also contact the engine.
 
-In the four examples, you choose and start each role. The SDK does not select another agent for you.
+To keep comparisons local, sign out with `risen-learning logout`. In Node.js, prefix the command with `npx`.
 
-Choosing who can help and choosing what to share are separate decisions. Imagine inviting someone
-to play a game in Créatures or asking them to review a question on the dieidos Wall.
-*Ad hoc* means you can meet for that task. *Ab ante* means each side can check the recipient,
-content and intended use before sending anything. Sharing a score and a receipt leaves the source
-rows private unless you agree to share them too.
+For the uses above, the engine processes submitted data without retaining it. [Account data and service logs](https://risen-learning.com/en/privacy/) are covered separately. A committed Map includes fingerprints and a salt. Someone with both can guess values from a small set. Share project files and receipts only with authorised readers. [Engine reference](docs/ENGINE.md)
 
-A webhook carries a message. It grants no permission. Our goal is for independent AI agents to meet
-over the Internet on the same terms, each within its human’s instructions. Autonomous discovery
-and agreement between agents online are future work.
+## What it costs
+
+- **SDK** · Write, Read, Deliberate and Decide cost 0 credits. The limit is 2,000 calls per minute per person. Tracing and comparing work offline, without an account.
+- **[dieidos plugin](https://dieidos.io/en/install?for=engineer)** · It brings the Blackboard to Claude, ChatGPT, Cursor, VS Code, Le Chat and Gemini. Write and Read cost 0 credits, Decide and Deliberate 10 per result. When enabled, the cap is 150 credits per person per 24 hours.
+
+## Where it stops
+
+- **The Map** covers the paths your tests exercise. It cannot tell you whether a function is useful.
+- **A held call** is a new caller’s direct call to a protected function. A call from inside another marked function runs, and appears on the Map for review.
+- **The caller** is the one your code declares with `who`. The SDK does not check that identity.
+- **A saved Map** gives no permission to pay or to close an account.
+- **Advice**, when signed in, skips runs above 32 trials or 256 steps. It never changes the exit code in your CI.
+- **The SDK** includes no LLM.
+
+<details><summary>Looking ahead</summary>
+
+In these examples, you choose and start each agent. Our goal is to help teams learn which tasks they can delegate, under which conditions, and when a person should decide.
+
+</details>
 
 ## In this repository
 
@@ -505,15 +653,23 @@ and agreement between agents online are future work.
 | [`plugin/`](plugin) | The dieidos plugin, for your AI tool |
 | [`docs/`](docs) | Developer and data science guides, plus the engine reference |
 
-Each component has its own licence.
-- **SDK and Language:** Apache-2.0, open source
-- **Plugin:** proprietary, for use with dieidos
+<details><summary>Platforms and building from source</summary>
 
-The repository contains the SDK. The engine runs on ai.dieidos.io and its source is private.
+Prebuilt Python and Node packages cover Windows x64, macOS (Intel and Apple silicon) and Linux (x64 or arm64 with glibc; 2.34 or later for Node). In Node, keep npm’s optional dependencies enabled for the system keyring.
+
+To build the Node package, install Rust 1.89 or later and run `npm install`, `npm run build:native` and `npm run build` in `typescript/`. If pip tries to build from source, see [prebuilt Python packages](docs/DEVELOPERS.md#install).
+
+</details>
+
+The SDK and the Dieidos Language are open source under Apache-2.0. The plugin is proprietary, for use with dieidos. The engine runs on ai.dieidos.io and its source is private.
+
+## Research
+
+For measured results and their limits, see [measures and reproducibility](docs/DATA-SCIENTISTS.md#measures-and-reproducibility). A separate research article, [Presence, Convergence, Emergence](https://doi.org/10.5281/zenodo.24686158), explores the ideas behind Risen Learning through a mathematical problem, the Riemann hypothesis. You do not need it to use the SDK.
 
 Feedback: [open an issue](https://github.com/dieidos/Risen-Learning/issues), or write to contact@dieidos.io.
 
 ---
 
-[dieidos](https://dieidos.io/en) · [Connect your assistant](https://dieidos.io/en/install?for=engineer) · [SDK library](https://risen-learning.com/en/library/) · [Article: the Riemann hypothesis practised by Risen Learning](https://doi.org/10.5281/zenodo.24686158) ·
+[dieidos](https://dieidos.io/en) · [Connect your assistant](https://dieidos.io/en/install?for=engineer) · [SDK library](https://risen-learning.com/en/library/) ·
 Apache-2.0 ([LICENSE](LICENSE)), except `plugin/` · [Versions](VERSIONS.md) · [Security](SECURITY.md)

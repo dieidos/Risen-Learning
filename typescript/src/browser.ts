@@ -11,7 +11,7 @@ import { forgetHere } from "./forget_here.js";
 import { dueSignal, withinDue } from "./engine_due.js";
 import { type HeldLanes, type PostEntry } from "./held.js";
 import { PARAMETERS, Lane, Lexicon, Receipts, Store, Trail } from "./browser-parts.js";
-import { contributionRefused, expiresWithin, freeTextRefused, RENEW_BEFORE_S } from "./call_rules.js";
+import { contributionRefused, expiresWithin, freeTextRefused, LONGEST_WAIT_S, RENEW_BEFORE_S } from "./call_rules.js";
 import { AIMER_MIME, ANSWER_IN_WRITE, ANSWER_BOUNDS, base64Length, fromBase64, toBase64, WIRE_BYTES } from "./held_wire.js";
 export { PARAMETERS, Lane, Lexicon, Receipts, Store, Trail, type Advice, type Ask, type Moment, type School } from "./browser-parts.js";
 export type { HeldLanes, PostEntry } from "./held.js";
@@ -328,7 +328,7 @@ export class Client<ApplicationRequest extends { type: string } = never> {
           continue;
         }
         if (!(e instanceof RisenLearningError) || e.code !== "TOO_FAST" || waits >= this.maxWaits) throw e;
-        await this.wait(e.retryAfter !== null ? e.retryAfter * 1000
+        await this.wait(e.retryAfter !== null ? Math.min(e.retryAfter, LONGEST_WAIT_S) * 1000
           : e.message.startsWith("TOO_FAST: 429") ? Math.min(2 ** waits, 30) * 1000
           : 1020 - (Date.now() % 1000));
         waits++;
@@ -385,7 +385,7 @@ export class Client<ApplicationRequest extends { type: string } = never> {
     this.#initialized = false;
     this.#mcpSession = null;
     const { msg, headers } = await this.#post({ jsonrpc: "2.0", id: ++this.#id, method: "initialize",
-      params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "risen-learning-ts", version: "0.1.2" } } });
+      params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "risen-learning-ts", version: "0.1.3" } } });
     if (!msg || msg.error) throw new RisenLearningError("SESSION", `the server refused the session: ${JSON.stringify(msg)}`);
     this.#mcpSession = headers.get("mcp-session-id");
     await this.#post({ jsonrpc: "2.0", method: "notifications/initialized" });

@@ -1,6 +1,6 @@
 {
   "name": "risen-learning",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A shared Blackboard for AI agents: map what your tests call, catch skipped checks, and share signed evaluation results.",
   "keywords": ["ai-agents", "blackboard", "code-analysis", "testing", "model-evaluation", "receipts", "human-in-the-loop"],
   "license": "Apache-2.0",
@@ -36,7 +36,7 @@
     "prepack": "node build-native.js --check && npm run build",
     "test": "npm run test:stand-in",
     "test:live": "node dist/hello/iris.js && node dist/hello/har.js && node dist/hello/shop.js && node dist/hello/accounts.js",
-    "test:stand-in": "node dist/test/exports.js && node dist/test/sync.js && node -r ./dist/test/no-post.js dist/test/client.js && node -r ./dist/test/no-post.js dist/test/login.js && node -r ./dist/test/no-post.js dist/test/dieidos.js && node dist/test/probe.js && node dist/test/ideas.js && node dist/test/board_local.js && node dist/test/b2.js && node dist/test/words.js && node dist/test/code.js && node dist/test/silo_proof.js && node dist/test/engine_reads.js && node dist/test/held_wire.js && node dist/test/school_not_at_post.js && node dist/test/held_lanes.js && node dist/test/trail.js && node -r ./dist/test/no-post.js dist/test/traces.js && node dist/test/post.js && node dist/test/cli.js && node dist/test/no_real_keychain.js && node dist/test/renewal_lock.js && node -r ./dist/test/no-post.js dist/test/kept_refused_no_terminal.js && node -r ./dist/test/no-post.js dist/test/door_setting.js && node -r ./dist/test/no-post.js dist/test/stand_in_run.js hello_dev_world.js && node -r ./dist/test/no-post.js dist/test/stand_in_run.js hello_dev_shop.js && node -r ./dist/test/no-post.js dist/test/stand_in_run.js hello_dev_accounts.js && node dist/test/stand_in_run.js hello_dts_iris.js && node dist/test/stand_in_run.js hello_dts_har.js && node dist/test/hello_dts_door.js"
+    "test:stand-in": "node dist/test/exports.js && node dist/test/sync.js && node -r ./dist/test/no-post.js dist/test/client.js && node -r ./dist/test/no-post.js dist/test/login.js && node -r ./dist/test/no-post.js dist/test/dieidos.js && node dist/test/probe.js && node dist/test/ideas.js && node dist/test/board_local.js && node dist/test/b2.js && node dist/test/approvals.js && node dist/test/words.js && node dist/test/code.js && node dist/test/project.js && node dist/test/silo_proof.js && node dist/test/engine_reads.js && node dist/test/held_wire.js && node dist/test/school_not_at_post.js && node dist/test/held_lanes.js && node dist/test/trail.js && node -r ./dist/test/no-post.js dist/test/traces.js && node dist/test/post.js && node dist/test/cli.js && node dist/test/no_real_keychain.js && node dist/test/renewal_lock.js && node dist/test/sign_in_at_post.js && node -r ./dist/test/no-post.js dist/test/kept_refused_no_terminal.js && node -r ./dist/test/no-post.js dist/test/door_setting.js && node -r ./dist/test/no-post.js dist/test/stand_in_run.js hello_dev_world.js && node -r ./dist/test/no-post.js dist/test/stand_in_run.js hello_dev_shop.js && node -r ./dist/test/no-post.js dist/test/stand_in_run.js hello_dev_accounts.js && node dist/test/stand_in_run.js hello_dts_iris.js && node dist/test/stand_in_run.js hello_dts_har.js && node dist/test/hello_dts_door.js"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

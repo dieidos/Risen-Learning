@@ -235,7 +235,7 @@ def test_a_code_not_read_is_never_nothing_new(tmp_path, capsys, monkeypatch):
     from risen_learning import project
     from risen_learning.__main__ import main
     tried = []
-    monkeypatch.setattr(project, "index", lambda root, lang, say: tried.append(root) or False)  # no indexer here
+    monkeypatch.setattr(project, "index", lambda root, *_: tried.append(root) or False)  # no indexer here
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     shop(tmp_path)
     (tmp_path / ".risen-learning").mkdir()

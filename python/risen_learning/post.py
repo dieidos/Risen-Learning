@@ -10,7 +10,7 @@ step), the default holds: the sealed bytes come back to the client, the token st
 under the users' root on macOS (`known_config`). Its
 `entry` must be `open`, its `url` on the loopback, and its key file readable by this user; otherwise: no post.
 
-**Two locks**: the entry secret (`X-Dieidos-Entry-Key`, readable by the post's owner alone, redrawn at each start of the
+**Two locks**: the entry secret (`X-Dieidos-Entry-Key`, readable by the NodeHost's owner alone, redrawn at each start of the
 post) and the person's own access token (`Authorization: Bearer`), which the post checks offline.
 
 **Every refusal is named.** The post's (`STORE_FULL`, `TOKEN_WRONG_FIRM`, `RECEIPT_UNKNOWN`…) come back as a
@@ -58,6 +58,10 @@ WIN_HIDDEN = "." + "internal"
 KEY_HEADER = "X-Dieidos-Entry-Key"
 #: The post's refusals that mean « no post for this user »: the SDK then falls back to the default.
 NO_POST = frozenset({"ENTRY_KEY_MISSING", "ENTRY_KEY_WRONG"})
+#: The NodeHost is installed here and does not answer now: never « no post » for the sign-in it keeps.
+SILENT = frozenset({"POST_STOPPED", "POST_UNREACHABLE", "RATE_LIMITED"})
+#: How long a proof refused for speed (HTTP 429, so many a minute) is asked again.
+PROVE_WAIT_S = 65.0
 #: The routes the SDK calls, and the lock each needs (`key`: the entry secret alone; `person`: the key and the token).
 ROUTES = {
     "health": "key",
@@ -156,10 +160,10 @@ def _entry_of(desktop) -> tuple[str, str, str, dict]:
     entry = desktop.get("entry") if isinstance(desktop, dict) else None
     if not isinstance(entry, dict) or entry.get("state") != "open":
         reason = entry.get("reason") if isinstance(entry, dict) else None
-        raise PostAbsent(str(reason or "ENTRY_CLOSED"), "the post's entry is closed")
+        raise PostAbsent(str(reason or "ENTRY_CLOSED"), "the NodeHost entry is closed")
     version = desktop.get("version")
     if isinstance(version, bool) or not isinstance(version, int) or version < ENTRY_VERSION:
-        raise PostAbsent("ENTRY_UNPROVEN", "this post's entry cannot prove itself: update dieidos")
+        raise PostAbsent("ENTRY_UNPROVEN", "this NodeHost's entry cannot prove itself: update dieidos")
     url, key_file = entry.get("url"), entry.get("key_file")
     if not isinstance(url, str) or not isinstance(key_file, str):
         raise PostAbsent("CONFIG_UNREADABLE", "the entry names no url or no key file")
@@ -167,7 +171,7 @@ def _entry_of(desktop) -> tuple[str, str, str, dict]:
         with open(key_file, encoding="utf-8") as f:
             key = f.read().rstrip()
     except OSError:
-        raise PostAbsent("KEY_UNREADABLE", "the entry secret is readable by the post's owner alone") from None
+        raise PostAbsent("KEY_UNREADABLE", "the entry secret is readable by the NodeHost's owner alone") from None
     if not key:
         raise PostAbsent("KEY_UNREADABLE", "the entry secret is empty")
     return url, key, str(entry.get("key_header") or KEY_HEADER), desktop
@@ -209,8 +213,19 @@ class Post:
 
     def prove(self) -> None:
         """The entry proves it holds the key: a fresh nonce, no key and no token sent; `PostAbsent("ENTRY_UNPROVEN")`
-        for any answer but the right proof (a 3xx, a 404, a 429, a wrong or malformed proof, an entry older than 2),
-        `POST_UNREACHABLE` when nothing answers."""
+        for any answer but the right proof (a 3xx, a 404, a wrong or malformed proof, an entry older than 2),
+        `POST_UNREACHABLE` when nothing answers. Too many programs started within a minute (a 429): asked again until the
+        entry answers, `RATE_LIMITED` past `PROVE_WAIT_S`."""
+        from .transport import DUE
+
+        until = min(time.monotonic() + PROVE_WAIT_S, getattr(DUE, "at", None) or float("inf"))
+        while not self._prove():
+            if time.monotonic() + 1.0 > until:
+                raise PostAbsent("RATE_LIMITED", "too many programs started within a minute")
+            time.sleep(1.0)
+
+    def _prove(self) -> bool:
+        """One proof asked; False when it is refused for speed."""
         self.proven_at = None
         nonce = secrets.token_hex(32)
         req = urllib.request.Request(self.url + "prove", data=json.dumps({"nonce": nonce}).encode("utf-8"),
@@ -219,6 +234,8 @@ class Post:
             with _OPENER.open(req, timeout=PROVE_TIMEOUT) as r:
                 raw = r.read(PROVE_MAX_BYTES + 1)
         except urllib.error.HTTPError as e:
+            if e.code == 429:
+                return False
             raise PostAbsent("ENTRY_UNPROVEN", f"the entry did not prove itself (HTTP {e.code})") from None
         except (urllib.error.URLError, OSError) as e:
             raise PostAbsent("POST_UNREACHABLE", str(getattr(e, "reason", e))) from None
@@ -237,6 +254,7 @@ class Post:
         if not hmac.compare_digest(given, proof(self.key, nonce)):
             raise PostAbsent("ENTRY_UNPROVEN", "the entry does not hold the secret its configuration names")
         self.proven_at = self.clock()
+        return True
 
     def _proven(self) -> None:
         """Before a call: the configuration read again whole if it changed since (b.), the proof renewed when it changed
@@ -261,9 +279,9 @@ class Post:
     def call(self, route: str, body: dict | None = None, bearer: str | None = None) -> dict:
         """One route. `PostRefused` for the post's named refusals, `PostAbsent` for « no post »."""
         if route not in ROUTES:
-            raise PostRefused("ROUTE_UNKNOWN", f"{route} is not a route of the post")
+            raise PostRefused("ROUTE_UNKNOWN", f"{route} is not a route of NodeHost")
         if ROUTES[route] == "person" and not bearer:
-            raise PostRefused("TOKEN_MISSING", "sign in first: the post keeps nothing without the person's sign-in")
+            raise PostRefused("TOKEN_MISSING", "sign in first: NodeHost keeps nothing without the person's sign-in")
         self._proven()
         try:
             return self._send(route, body, bearer)
@@ -290,11 +308,11 @@ class Post:
             code = str(said.get("error") or f"HTTP_{e.code}")
             if code in NO_POST:
                 raise PostAbsent(code, str(said.get("message", ""))) from None
-            raise PostRefused(code, str(said.get("message") or f"the post refused {route}"), e.code) from None
+            raise PostRefused(code, str(said.get("message") or f"NodeHost refused {route}"), e.code) from None
         except (urllib.error.URLError, OSError) as e:
             raise PostAbsent("POST_UNREACHABLE", str(getattr(e, "reason", e))) from None
         except ValueError:
-            raise PostRefused("ENTRY_FAILED", f"the post's answer to {route} is not JSON") from None
+            raise PostRefused("ENTRY_FAILED", f"NodeHost's answer to {route} is not JSON") from None
 
     def health(self) -> dict:
         """`health`: `{post, entry_version, firm, routes, limits}` — `firm` None while the post is not claimed."""
@@ -340,14 +358,12 @@ def held(client, route: str, body: dict | None = None) -> dict | None:
             tokens = client._tokens
             if e.code != "TOKEN_REFUSED" or attempt or tokens is None or not tokens.refresh or route == "token/put":
                 raise
-            from .oauth import LoginError, renewed
-
             try:
-                client._tokens = renewed(tokens)
-            except LoginError:
-                raise e from None
-            client._t.access_token = client._tokens.access
-            client._keep_token()
+                client._renew(client._t.access_token)
+            except RisenLearningError as why:
+                if why.code == "UNAUTHORIZED" and client._tokens is not None:
+                    raise e from None
+                raise
     return None
 
 
@@ -355,31 +371,19 @@ def at_post(client, what: str, route: str, body: dict | None = None) -> dict:
     """A route that lives at a post alone (the stores, the receipts): `POST_ABSENT` without one."""
     got = held(client, route, body)
     if got is None:
-        raise RisenLearningError("POST_ABSENT", f"the {what} are kept at a post, and there is none here "
+        raise RisenLearningError("POST_ABSENT", f"the {what} are kept by dieidos NodeHost, and there is none here "
                                                 f"({client.post_absent})")
     return got
-
-
-def forget(client) -> bool:
-    """`logout`: the tokens leave memory, and the post (`token/delete`) when there is one."""
-    client._tokens = None
-    client._t.access_token = None
-    post = client.post
-    if post is None:
-        return False
-    try:
-        return bool(post.call("token/delete").get("deleted"))
-    except PostAbsent:
-        return False
 
 
 def claims(jwt: str) -> dict:
     """An access token's claims, read and NOT verified (the post verifies it): only `client_id`, for the refresh."""
     try:
         part = jwt.split(".")[1]
-        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        said = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
     except (IndexError, ValueError):
         return {}
+    return said if isinstance(said, dict) else {}
 
 
 def resume(cls, endpoint: str, choice, options: dict):
@@ -390,9 +394,12 @@ def resume(cls, endpoint: str, choice, options: dict):
         post = choice if isinstance(choice, Post) else Post.find()
         kept = post.call("token/get")
     except PostAbsent as e:
-        raise RisenLearningError("POST_ABSENT", f"no post on this computer ({e.reason}): sign in (Client.login)") from None
+        raise RisenLearningError("POST_ABSENT", (
+            f"dieidos NodeHost does not answer ({e.reason}): start it, then try again" if e.reason in SILENT
+            else f"no dieidos NodeHost on this computer ({e.reason}): sign in (Client.login)")) from None
     options.setdefault("context", "personal")
     client = cls(endpoint=endpoint, **options).use_post(post)
+    client._signed_at = post
     client._t.access_token = kept["access_token"]
     expired = float(kept.get("expires_at") or 0) <= time.time() + 30
     if kept.get("refresh_token"):
@@ -410,12 +417,13 @@ def resume(cls, endpoint: str, choice, options: dict):
     if expired:
         if client._tokens is None:
             raise RisenLearningError("UNAUTHORIZED", "the kept sign-in has expired: sign in again")
+        from . import _sign_in_at_post
+
         try:
-            client._tokens = oauth.renewed(client._tokens)
+            client._tokens = _sign_in_at_post.renewed(post, client._endpoint, client._tokens, client._spent)
         except oauth.LoginError:
             raise RisenLearningError("UNAUTHORIZED", "the kept sign-in has ended: sign in again") from None
         client._t.access_token = client._tokens.access
-        client._keep_token()
     return client
 
 

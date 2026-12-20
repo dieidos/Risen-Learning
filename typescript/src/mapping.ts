@@ -1,7 +1,10 @@
 // useMap() reuses the active Board or opens one at the Git root. The stored sign-in is optional.
 // simulate() reports duplicates, contradictions and silos. anticipate() previews changes locally.
 // prove(client) sends a graph with request-local numbers. A missing proof leaves a silo open for review.
-import { execFileSync } from "node:child_process";
+//
+// const map = useMap();
+// const changes = map.simulate();
+// const preview = map.anticipate({ without: toCsv });
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -9,12 +12,12 @@ import { engineDue, withinDue } from "./engine_due.js";
 import { RisenLearningError } from "./browser.js";
 import { alone, local, put } from "./board_parts.js";
 import { core, currentFrame, opened } from "./ideas.js";
-import { askedOnAwait, engineSaid, won } from "./trial_verdicts.js";
+import { git } from "./programs.js";
+import { askedOnAwait, engineSaid, unknown, won } from "./trial_verdicts.js";
 import { Board, ignoreLocal, type Choice } from "./team_board.js";
 import { door } from "./client.js";
-import { keptDoor, keptDoorFrom } from "./kept_door.js";
+import { keptDoor, keptDoorFrom, signInHere } from "./kept_door.js";
 export { keptDoorFrom } from "./kept_door.js";
-import { held as keptHere } from "./kept_sign_in.js";
 import { fixedClientId } from "./oauth.js";
 import { codeUnread, NATURE_SAYS, type Depth, type TeamMap, type Thread, type TrialsOf } from "./team_map.js";
 
@@ -24,11 +27,7 @@ export const THREE = ["duplicate", "contradiction", "silo"] as const;
 export const FINDINGS = "findings.json";
 
 function gitRoot(): string {
-  try {
-    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30_000 }).trim();
-    if (top) return resolve(top);
-  } catch { /* not a repository: here */ }
-  return resolve(".");
+  return resolve(git(["rev-parse", "--show-toplevel"], ".")?.trim() || "."); // not a repository: here
 }
 
 /** The Board in use: one running, else the one `useMap()` opened, else a new one at the git root. */
@@ -68,10 +67,14 @@ export class LiveMap {
   }
 
   /** The Map in Dieidos lines, judged by the Language. */
-  get lines(): string { return this.drawn().lines; }
+  get lines(): string {
+    return this.drawn().lines;
+  }
 
   /** What the Map knows: fingerprints and tokens, never a value or a name. */
-  get facts(): any { return this.drawn().facts; }
+  get facts(): any {
+    return this.drawn().facts;
+  }
 
   /** The Map replayed against the committed one: the three rules, then what is new; its `code`. */
   simulate(): Simulation {
@@ -286,8 +289,10 @@ function engineClient(): Promise<Presenter | null> {
 /** Whether a sign-in is kept on this machine: read here alone, never a sign-in asked, never the network. */
 function keptSignInHere(): boolean {
   try {
-    return keptHere(keptDoorFrom.keychain(), door(), fixedClientId());
-  } catch { return false; }
+    return signInHere(keptDoorFrom.keychain());
+  } catch {
+    return false;
+  }
 }
 
 /** `work()` waited for `ENGINE_WAIT` at most; whatever it throws is kept here: its text is never said. */
@@ -324,6 +329,9 @@ export function trialGames(board: Board, labels?: string[]): { games: Games | nu
   const rows = all.filter(p => typeof p.trial === "string" && (!labels || labels.includes(p.trial)))
     .map(p => [p.trial, p.idea, p.output_shape ?? ""]);
   const trials = new Set(rows.map(([label]) => label));
+  if ([...trials].some((t) => unknown.get(board)?.has(t))) {
+    return { games: null, why: "Trial verdicts unknown. Run the tests again before asking for advice." };
+  }
   const verdicts = Object.fromEntries([...trials].map(t => [t, won(board, t, all)]));
   const [game, why] = JSON.parse(core().prepare("game", JSON.stringify([rows, verdicts])) ?? "[null,null]");
   return { games: game && { request: game[0], byRef: game[1], byNumber: game[2] }, why };
@@ -337,7 +345,7 @@ function gamesSaid(board: Board, got: any, { byRef, byNumber, request }: Games):
 /**, `await map.simulate`: with a sign-in kept on this machine, the silos presented to the engine
  *  (`graph`) and the trials as games (`game`), at most one request of each, within `ENGINE_WAIT`. Without a sign-in
  *  kept, nothing is asked; an engine that does not answer in time, or refuses, is Silence. */
-async function engineReads(simulation: Simulation, board: Board): Promise<void> {
+export async function engineReads(simulation: Simulation, board: Board): Promise<void> {
   if (simulation.unread.length || !keptSignInHere()) return;
   const said: string[] = [];
   const { games, why } = trialGames(board);
@@ -364,7 +372,7 @@ async function engineReads(simulation: Simulation, board: Board): Promise<void> 
 
 /** `await map.anticipate(...)`: the Map redrawn here, and nothing of it leaves; with a sign-in kept on this machine, the
  *  trials it keeps are presented to the engine as games, within `ENGINE_WAIT`. */
-async function anticipated(board: Board, drawn: TeamMap, only?: TrialsOf, without?: TrialsOf): Promise<void> {
+export async function anticipated(board: Board, drawn: TeamMap, only?: TrialsOf, without?: TrialsOf): Promise<void> {
   if (!keptSignInHere()) return;
   // the trials the anticipation keeps, as the Map was drawn from them
   const chosen = JSON.parse((board as any).selection({ only, without }) ?? "null") as { with: string[] | null; without: string[] } | null;

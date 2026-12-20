@@ -101,9 +101,10 @@ async function main() {
   const store = new Map<string, string>();
   const chain: SignInKeychain = { get: (a) => store.get(a) ?? null, set: (a, v) => void store.set(a, v), delete: (a) => store.delete(a) };
   const current: Tokens = { access: "", refresh: "r0", clientId: CLIENT, tokenEndpoint: endpoint + "/token" };
-  let during: string[] = [];
+  let during: string[] = [], modes: number[] = [];
   const renew = async (t: Tokens): Promise<Tokens> => {
     during = readdirSync(join(lanes, "absent"));
+    modes = [join(lanes, "absent"), lock].map((path) => statSync(path).mode & 0o777);
     return { ...t, access: "a1", refresh: "r1" };
   };
   const fresh = await renewedKept(chain, endpoint, current, async (t) => {
@@ -112,6 +113,7 @@ async function main() {
       statSync(lock).size === 0 && during.length === 1 && during[0].startsWith("sign-in-") && !during[0].includes("risen"));
     return r;
   });
+  if (process.platform !== "win32") check("the folder and the lock are the person's alone", modes[0] === 0o700 && modes[1] === 0o600);
   check("the lock is let go once the renewal is kept", fresh.access === "a1" && !existsSync(lock));
 
   writeFileSync(lock, "");

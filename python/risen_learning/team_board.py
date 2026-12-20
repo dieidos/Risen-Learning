@@ -13,9 +13,9 @@ import json
 import os
 import pathlib
 import secrets
-import subprocess
 
 from . import code as _code
+from ._approvals import Approvals
 from . import map_files, probe
 from .ideas import Held, Idea, Session, _observer, _open, _session, result, use_idea  # noqa: F401
 from .refusals import NO_CALLER, StaleMap, check_complete, for_whom
@@ -40,12 +40,13 @@ class Board(Session):
     caller » Choice of this function and this caller (`who=`); the door answers `{"ideas": {"6": {"open": true}}, …}`.
     The call runs only when every Idea returned is `open`. Anything else holds it: no Idea, a closed one, an error, a
     silent door, a rate limit, no `who=`. A held call leaves a passage (cancelled), so that its « first caller » Choice
-    opens, reaches the Wall by the plugin, and is decided there, by a person who is not its author. `door` is a
+    opens, reaches the Wall by the plugin, and is decided there, by a person who is not its author. A yes is read again at
+    the door after 30 seconds; a door that does not answer then holds the call. `door` is a
     `Client` (its `request`), or any function from a request to its answer.
 
     **The precedents.** When the Board opens, it reads at the same door the points of the raised hands it knows (the
-    committed Map's, the outbox's), once, and keeps the answers in memory only: `open` for every Idea,
-    a person said yes; one closed, a person said no; nothing, an error or no door: Silence, and nothing is refused.
+    committed Map's, the outbox's), again after 30 seconds, and keeps the answers in memory only: `open`
+    for every Idea, a person said yes; one closed, a person said no; nothing, an error or no door: Silence, and nothing is refused.
 
     `outbox()` gives the open Choices as the plugin posts them (`contribution`), and `save_outbox()` writes them to
     `.risen-learning/outbox.json`, for the AI tool to read: by default without a name, only nature and point
@@ -55,8 +56,7 @@ class Board(Session):
     def __init__(self, team: str, *, root=".", code=None, who=None, by: str = "developer",
                  revision: str | None = None, change: str | None = None, observe=True, door=None):
         self._door = door.request if hasattr(door, "request") else door
-        self._admitted: dict[str, "str | None"] = {}  # point -> None when open, the reason when held: for this run
-        self._precedents: "dict[str, str] | None" = None  # point -> "yes" or "no": read once, in memory only
+        self._approvals = Approvals(self._door)
         self.team = team
         self.dir = pathlib.Path(root) / ".risen-learning"
         codes = [code] if isinstance(code, (str, os.PathLike)) else list(code or [root])
@@ -92,7 +92,7 @@ class Board(Session):
 
     def __enter__(self) -> "Board":
         super().__enter__()
-        self._read_precedents()
+        self._approvals.hands(self._hand_points)
         if self._observing:
             _observer.start(self)
             self.observed = self.observed or _observer.observing()
@@ -264,44 +264,27 @@ class Board(Session):
         """The Map committed at a revision: git gives the file, nothing runs."""
         if revision.startswith("-"):
             raise LookupError(f"no Map committed at {revision}")
-        read = subprocess.run(["git", "show", f"{revision}:./map.json"], cwd=self.dir, capture_output=True, check=False)
-        if read.returncode:
+        read = probe._core().git(["show", "--end-of-options", f"{revision}:./map.json"], self.dir)
+        if read is None:
             raise LookupError(f"no Map committed at {revision}")
-        facts = read.stdout.decode("utf-8")
+        facts = read.decode("utf-8")
         self._read_code()  # for the names of what is still in the code
         return Drawn(self, json.loads(facts), probe._core().lines(facts), [], depth, revision)
 
 
-    def _read_precedents(self) -> None:
-        """The decided points of the raised hands this Board knows, read once at the door."""
-        if self._precedents is not None:
-            return
-        self._precedents = {}
-        if self._door is None:
-            return
-        points = set(json.loads(self._ledger.hand_points(self._known)))
+    def _hand_points(self) -> "set[str]":
+        """The points of the raised hands this Board knows: the committed Map's, this run's, the outbox's."""
+        with self._lock:
+            points = set(json.loads(self._ledger.hand_points(self._known)))
         try:
             posted = json.loads(map_files.local(self.dir / "outbox.json") or "[]")
             points |= {c["choice"]["point"] for c in posted if c["choice"]["nature"] == "raised_hand"}
         except (ValueError, KeyError, TypeError):
             pass  # an outbox touched by hand: its points are not read, and nothing is refused
-        for point in sorted(points):
-            try:
-                answer = self._door({"type": "read", "point": point})
-            except Exception:  # no network, a silent door: Silence
-                continue
-            ideas = answer.get("ideas") if isinstance(answer, dict) else None
-            if not isinstance(ideas, dict) or not ideas:
-                continue
-            opened = [isinstance(v, dict) and v.get("open") for v in ideas.values()]
-            if any(o is False for o in opened):
-                self._precedents[point] = "no"
-            elif all(o is True for o in opened):
-                self._precedents[point] = "yes"
+        return points
 
     def _precedent(self, point: str) -> "str | None":
-        self._read_precedents()
-        return self._precedents.get(point)
+        return self._approvals.hands(self._hand_points).get(point)
 
     def _admit(self, idea: "Idea", tree) -> None:
         """A held function (`use_choice(function)`): let the call run, or hold it (a cancelled passage, then `Held`)."""
@@ -311,28 +294,12 @@ class Board(Session):
         else:
             with self._lock:
                 point = self._ledger.caller_point(idea.key, who)
-            if point not in self._admitted:
-                self._admitted[point] = self._read_point(point)
-            reason = self._admitted[point]
+            reason = self._approvals.reason(point, getattr(inspect.unwrap(idea.goal), "__code__", None))
         if reason is None:
             return
         passage = self._enter(idea.key, tree, None)  # the « first caller » Choice opens from it
         self._leave(passage, "cancelled")
         raise Held(f"held: {self.name(self.idea(idea.key))} does not run{for_whom(who)}: {reason}")
-
-    def _read_point(self, point: str) -> "str | None":
-        """None when every Idea of the point is open; the reason otherwise. Closed by default."""
-        if self._door is None:
-            return "no approval service (door=)"
-        try:
-            answer = self._door({"type": "read", "point": point})
-        except Exception as e:  # an error, a silent door, a rate limit: closed
-            return f"the approval service did not answer ({getattr(e, 'code', type(e).__name__)})"
-        ideas = answer.get("ideas") if isinstance(answer, dict) else None
-        if not isinstance(ideas, dict) or not ideas:
-            return "nobody has let this caller in yet"
-        closed = sorted(i for i, v in ideas.items() if not (isinstance(v, dict) and v.get("open") is True))
-        return None if not closed else f"not open under Idea {', '.join(closed)}"
 
 
     def _ranks(self) -> dict:
@@ -391,8 +358,8 @@ class Board(Session):
             def settled(choice: dict) -> bool:
                 point = choice["point"]
                 if choice["nature"] == _RAISED_HAND:
-                    return point in (self._precedents or {}) and point in committed
-                return point in self._admitted and self._admitted[point] is None
+                    return self._approvals.decided(point) and point in committed
+                return self._approvals.let_in(point)
 
             kept = [self._plain_entry(e) for e in before]
             return [e for e in kept if e is not None and e["choice"]["id"] not in ids and not settled(e["choice"])]

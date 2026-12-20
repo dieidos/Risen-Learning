@@ -157,6 +157,14 @@ jobs:
           cp accounts-python/.risen-learning/map.json accounts-before.json
           python -I -m risen_learning hello accounts --handoff agent-b
           cmp accounts-before.json accounts-python/.risen-learning/map.json
+      - name: the Map of a Python project, with this package alone
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
+          printf 'def rows():\n    return [1]\n\n\ndef total():\n    return sum(rows())\n' > shop.py
+          printf '[project]\nname = "shop"\nversion = "0"\n' > pyproject.toml
+          python -I -m risen_learning map . --save
+          test -s .risen-learning/map.json && test -s .risen-learning/map.aimer
       - name: the Map's files on this system (agents at once, a save that hangs or dies, a git merge), with the wheel's own core
         shell: bash
         run: |

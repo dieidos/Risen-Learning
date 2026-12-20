@@ -162,6 +162,25 @@ fn a_win_needs_the_actual_step() {
 }
 
 #[test]
+fn a_position_the_door_would_refuse_is_not_said() {
+    let (step, won) = (json!({"moves":[0],"won":false}), json!({"moves":[0],"won":true}));
+    let request = json!({"present":"now","games":[
+        {"ref":"now","steps":vec![step.clone(); 5]},
+        {"ref":"a","steps":[step,step,step,step,step,won]}]});
+    let said = |game: &str, at: u64, request: &Value| {
+        let a = if game == "a" { json!({"word":"analogue","game":game,"at":at,"won":true,"in":6-at}) } else { json!({"word":"analogue","game":game,"at":at,"won":false}) };
+        let got = json!({"anticipation":a});
+        reply("game",&json!([got,{"a":"trial","now":"present"},["name"],request]).to_string()).unwrap() != "[]"
+    };
+    // the window is four steps here: the present game but its first one
+    assert_eq!((0..6).filter(|at| said("a", *at, &request)).collect::<Vec<_>>(), [4, 5], "a full window before it");
+    assert!((0..5).all(|at| !said("now", at, &request)), "the present is never compared with itself");
+    let mut named = request.clone();
+    named["window"] = json!(2);
+    assert_eq!((0..5).filter(|at| said("now", *at, &named)).collect::<Vec<_>>(), [2, 3]);
+}
+
+#[test]
 fn the_cap_is_visible_when_there_are_more_functions() {
     let names: Vec<_> = (0..13).map(|i| format!("name{i}")).collect();
     let proposals: Vec<_> = (0..12).map(|i| json!({"moves":[i],"seen":false,"won":false})).collect();

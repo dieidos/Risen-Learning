@@ -60,14 +60,14 @@ export class TeamMap {
     return this.choices.filter((c) => c.replay === null);
   }
 
-  toString(): string {
+  /** @internal The Map itself: its Ideas, flows, modules and doors, and what could not be seen. */
+  mapLines(): string[] {
     const name = (t: string) => this.board.name(t);
     const ideas = Object.entries(this.facts.ideas as Record<string, number>)
       .map(([t, n]): [string, number] => [name(t), n]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([t, n]) => `${t} (${n})`).join(", ");
     const flows = (this.facts.flows as [string, string, number][]).map(([a, b]) => `${name(a)} → ${name(b)}`).join("; ");
     const head = this.title ?? `Map of ${this.board.team}${this.at === undefined ? "" : `, as committed at ${this.at}`}`;
-    const engine = engineSaid.get(this) ?? []; // the engine, when the anticipation was awaited with a sign-in kept (271)
     const out = [head, `  Ideas (passages): ${ideas || "none"}`, `  Flows: ${flows || "none"}`];
     if (this.facts.upstream !== undefined) { // the Map around one function
       out.push("  Upstream, from the entry: " + ((this.facts.upstream as string[]).map(name).join(" → ") || "nothing run"));
@@ -78,6 +78,8 @@ export class TeamMap {
       const calls = this.facts.graph.length;
       out.push(`  Graph run: ${nodes.size} function${nodes.size === 1 ? "" : "s"}, ${calls} call${calls === 1 ? "" : "s"}, upstream to downstream`);
     }
+    const cycles = (this.facts.cycles ?? []) as string[][];
+    if (cycles.length) out.push("  Cycles, each one node: " + cycles.map((c) => c.map(name).join(" ⇄ ")).join("; "));
     const modules = new Map<string, string[]>();
     for (const [f, d] of Object.entries((this.facts.modules ?? {}) as Record<string, string>)) {
       modules.set(name(d), [...(modules.get(name(d)) ?? []), name(f)]);
@@ -104,11 +106,17 @@ export class TeamMap {
     }
     const unreached = (this.facts.code?.unreached ?? []) as string[];
     if (this.depth === "function" && unreached.length) out.push("  Nothing reaches: " + unreached.map(name).sort().join(", "));
-    if (this.at !== undefined) return out.join("\n");
+    if (this.at !== undefined) return out;
     for (const said of this.board.unread) out.push(`  Code of ${said}.`);
     if (this.board.unknownDoors.length) out.push("  Doors the code does not know: " + this.board.unknownDoors.join(", "));
     if (!this.board.observed && Object.keys(this.facts.ideas).length && !(this.facts.graph ?? []).length) out.push("  Calls around the probes: not observed here (observe: false, or no inspector in this runtime).");
-    out.push(...engine);
+    return out;
+  }
+
+  toString(): string {
+    const out = this.mapLines();
+    if (this.at !== undefined) return out.join("\n");
+    out.push(...(engineSaid.get(this) ?? [])); // the engine, when the anticipation was awaited with a sign-in kept (271)
     const fresh = this.new;
     const nothing = !this.board.committed
       ? "  No Map committed yet: `risen-learning map --save`, then commit it, so that only what comes next is new."

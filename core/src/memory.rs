@@ -117,3 +117,95 @@ pub(crate) fn batch(data: &str) -> Option<String> {
     // Recompute derived facts once over the complete union, retaining the base's recorded duplicates.
     Some(out.merged(&Facts::default()).to_json())
 }
+
+// The two sides of a merge in conflict on one Map, `[base, left, right]` (`{}` when git holds no base): the joined Map,
+// as text, and how many results each side changed in its own way. Neither of those is taken: the base's stays, so that
+// the next run says « changed result ».
+pub(crate) fn join(data: &str) -> Option<String> {
+    type Results = BTreeMap<(String, String), Value>;
+    let (base, mut left, mut right): (Value, Value, Value) = serde_json::from_str(data).ok()?;
+    let contributions = serde_json::json!([base, [["2", left], ["3", right]]]);
+    if let Some(whole) = batch(&contributions.to_string()) {
+        return Some(serde_json::json!([whole, 0]).to_string());
+    }
+    let results = |side: &Value| -> Option<Results> {
+        let rows = side["results"].as_array().into_iter().flatten();
+        rows.map(|r| Some(((r[0].as_str()?.to_owned(), r[1].as_str()?.to_owned()), r[2].clone()))).collect()
+    };
+    let (start, mut mine, mut theirs) = (results(&base)?, results(&left)?, results(&right)?);
+    let both: Vec<_> = mine.keys().filter(|k| theirs.contains_key(*k)).cloned().collect();
+    let mut apart = 0u64;
+    for k in both {
+        if mine[&k] == theirs[&k] {
+            continue;
+        }
+        let before = start.get(&k);
+        if before == Some(&mine[&k]) {
+            mine.insert(k.clone(), theirs[&k].clone()); // the side that changed it
+        } else if before == Some(&theirs[&k]) {
+            theirs.insert(k.clone(), mine[&k].clone());
+        } else {
+            apart += 1;
+            for side in [&mut mine, &mut theirs] {
+                match before {
+                    Some(out) => drop(side.insert(k.clone(), out.clone())),
+                    None => drop(side.remove(&k)),
+                }
+            }
+        }
+    }
+    for (side, kept) in [(&mut left, mine), (&mut right, theirs)] {
+        side.as_object_mut()?.insert("results".into(), kept.into_iter().map(|((i, g), o)| serde_json::json!([i, g, o])).collect());
+    }
+    let facts = |side: &Value| Facts::from_json(&side.to_string()).ok();
+    let mut joined: Value = serde_json::from_str(&facts(&left)?.merged(&facts(&right)?).to_json()).ok()?;
+    // what the base counted is in each of the two sides: counted once
+    let once = |n: &Value, before: u64| -> Option<Value> { Some(n.as_u64()?.saturating_sub(before).max(1).into()) };
+    for (idea, n) in joined["ideas"].as_object_mut()? {
+        *n = once(n, base["ideas"][idea.as_str()].as_u64().unwrap_or(0))?;
+    }
+    for calls in ["flows", "graph"] {
+        let count = |row: &Value| -> u64 {
+            let known = base[calls].as_array().into_iter().flatten().find(|b| b[0] == row[0] && b[1] == row[1]);
+            known.and_then(|b| b[2].as_u64()).unwrap_or(0)
+        };
+        for row in joined.get_mut(calls).and_then(Value::as_array_mut).into_iter().flatten() {
+            row[2] = once(&row[2], count(row))?;
+        }
+    }
+    Some(serde_json::json!([joined.to_string(), apart]).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    /// A Map where `price` gives `out`, and `idea` ran `passages` times.
+    fn side(out: &str, idea: &str, passages: u64) -> Value {
+        let mut facts: Value = serde_json::from_str(&crate::map::Facts::default().to_json()).unwrap();
+        facts["ideas"] = json!({"price": passages, idea: 1});
+        facts["results"] = json!([["price", "in", out]]);
+        facts
+    }
+
+    fn joined(base: Value, left: Value, right: Value) -> (Value, u64) {
+        let said: (String, u64) = serde_json::from_str(&super::join(&json!([base, left, right]).to_string()).unwrap()).unwrap();
+        (serde_json::from_str(&said.0).unwrap(), said.1)
+    }
+
+    #[test]
+    fn a_result_one_side_changed_is_that_side_s() {
+        let (map, apart) = joined(side("a", "start", 1), side("b", "one", 2), side("a", "two", 2));
+        assert_eq!((map["results"][0][2].as_str(), apart), (Some("b"), 0));
+        let (other, _) = joined(side("a", "start", 1), side("a", "one", 2), side("b", "two", 2));
+        assert_eq!(other["results"][0][2], "b", "whichever side it is");
+        assert_eq!(map["ideas"]["price"], 3, "what the base counted is counted once");
+    }
+
+    #[test]
+    fn a_result_each_side_changed_in_its_own_way_stays_the_base_s() {
+        let (map, apart) = joined(side("a", "start", 1), side("b", "one", 2), side("c", "two", 2));
+        assert_eq!((map["results"][0][2].as_str(), apart), (Some("a"), 1));
+        assert!(super::join("[1, 2]").is_none());
+    }
+}

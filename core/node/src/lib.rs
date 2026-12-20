@@ -1,6 +1,7 @@
 //! The JavaScript face of the core (Node-API): text in, text out. A refusal is an `Error` whose message is its name.
 
 mod language;
+use napi::bindgen_prelude::Buffer;
 use napi::Error as JsError;
 use napi_derive::napi;
 use rl_core::map::Facts;
@@ -201,6 +202,13 @@ impl Ledger {
         Ok(Ledger(rl_core::Ledger::new(
             Salt::from_hex(salt_hex).map_err(refused)?,
         )))
+    }
+
+    /// A ledger written by `toJson`, read back under the same salt: the last run's trials.
+    #[napi(factory, js_name = "fromJson")]
+    pub fn from_json(salt_hex: String, text: String) -> Result<Ledger, JsError> {
+        let salt = Salt::from_hex(&salt_hex).map_err(refused)?;
+        Ok(Ledger(rl_core::Ledger::from_json(salt, &text).map_err(refused)?))
     }
 
     /// The opaque token of an Idea, from its key.
@@ -411,6 +419,25 @@ pub fn prepare(kind: String, data: String) -> Option<String> {
     let kind = kind.as_str();
     let data = data.as_str();
     rl_core::presentation::prepare(kind, data)
+}
+
+/// What git answers in a folder; null without git, or when it refuses.
+#[napi]
+pub fn git(args: Vec<String>, cwd: String) -> Option<Buffer> {
+    rl_core::programs::git(&args.iter().map(String::as_str).collect::<Vec<_>>(), cwd.as_ref()).map(Into::into)
+}
+
+/// Writes `index.scip` at a code root of a project, with this Node; null once written, else why it is not.
+#[napi(js_name = "indexCode")]
+pub fn index_code(root: String, project: String, language: String, node: String) -> Option<String> {
+    rl_core::programs::index(root.as_ref(), project.as_ref(), &language, Some(node.as_ref())).err()
+}
+
+/// The program that opens a page in the person's browser, then what comes before the address; null without one.
+#[napi]
+pub fn opener() -> Option<Vec<String>> {
+    let (file, before) = rl_core::programs::opener()?;
+    Some([file.to_string_lossy().into_owned()].into_iter().chain(before).collect())
 }
 
 #[napi]

@@ -6,6 +6,8 @@ import { RisenLearningError } from "./browser.js";
  *  refuses an expired token closes the connection without reading a large body, and the client then sees a cut
  *  (TRANSPORT), never the 401 that would have renewed it (the Python SDK's `RENEW_BEFORE_S`). */
 export const RENEW_BEFORE_S = 10;
+/** Whatever `Retry-After` says: one wait is never longer. */
+export const LONGEST_WAIT_S = 65;
 
 /** True when `token` is a JWT whose `exp` falls within `seconds`. Read only to choose WHEN to renew: never trusted for
  *  anything else (the door verifies). A token that is no JWT, or has no `exp`, is never renewed early. */

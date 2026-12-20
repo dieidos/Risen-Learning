@@ -6,7 +6,7 @@
 import Module from "node:module";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 export const REFUSED = "the suites never reach the real keychain (no-real-keychain.ts)";
 
@@ -27,7 +27,7 @@ const BROWSER_COMMANDS = new Set(["rundll32", "open", "xdg-open"]);
 const childProcess = (Module as unknown as { createRequire: (p: string) => (id: string) => any }).createRequire(join(tmpdir(), "x.js"))("node:child_process");
 const spawn0 = childProcess.spawn;
 childProcess.spawn = function (cmd: string, args?: readonly string[], ...rest: unknown[]) {
-  if (BROWSER_COMMANDS.has(cmd)) {
+  if (BROWSER_COMMANDS.has(basename(cmd, ".exe"))) {
     SYSTEM_OPENED.push(String(args?.[args.length - 1]));
     throw new Error("the suites never open the browser (no-real-keychain.ts)");
   }

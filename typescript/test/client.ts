@@ -198,6 +198,10 @@ async function main() {
     const ack = await w1.write({ type: "read" } as any);
     check("HTTP 429: waits what the door says (Retry-After), else 1, 2, 4… s, then sends again",
       ack.ack.seq === 1 && JSON.stringify(r1.slept) === "[7000,2000]" && r1.sent.length === 3);
+    const long = new AsyncClient("k", "http://127.0.0.1:1");
+    const rl = standIn(long, [[429, "86400"], { text: JSON.stringify({ ok: true, ack: { seq: 1 } }) }]);
+    await long.write({ type: "read" } as any);
+    check("one wait is never longer than 65 seconds", JSON.stringify(rl.slept) === "[65000]");
 
     const w2 = new AsyncClient("k", "http://127.0.0.1:1", { maxWaits: 2 });
     const r2 = standIn(w2, [429, 429, 429]);

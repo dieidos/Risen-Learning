@@ -88,6 +88,20 @@ pub fn config_path() -> Option<PathBuf> {
     std::env::var_os(CONFIG_ENV).filter(|v| !v.is_empty()).map(PathBuf::from).or_else(known_config)
 }
 
+/// The NodeHost is installed here and does not answer now: never « no post » for the sign-in it keeps.
+pub(crate) const SILENT: [&str; 3] = ["POST_STOPPED", "POST_UNREACHABLE", "RATE_LIMITED"];
+/// How long a proof refused for speed (HTTP 429, so many a minute) is asked again; changed by the suites alone.
+pub(crate) static PROVE_WAIT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(65_000);
+
+/// Does this computer's configuration name a NodeHost? `None`: one that is installed and stopped. Nothing is asked.
+pub(crate) fn named() -> Option<bool> {
+    match Post::find(None) {
+        Ok(_) => Some(true),
+        Err(why) if SILENT.contains(&why.as_str()) => None,
+        Err(_) => Some(false),
+    }
+}
+
 /// What a route gave: the post's answer, or « no post » and why.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
@@ -218,9 +232,24 @@ impl Post {
     }
 
     /// The entry proves it holds the key: a fresh nonce, neither key nor token sent; `Err("ENTRY_UNPROVEN")` for any
-    /// answer but the right proof (a 3xx, a 404, a 429, a wrong or malformed proof, an entry older than 2),
-    /// `Err("POST_UNREACHABLE")` when nothing answers.
+    /// answer but the right proof (a 3xx, a 404, a wrong or malformed proof, an entry older than 2),
+    /// `Err("POST_UNREACHABLE")` when nothing answers. Too many programs started within a minute (a 429): asked again
+    /// until the entry answers, `Err("RATE_LIMITED")` past `PROVE_WAIT_MS`.
     pub fn prove(&self) -> Result<(), String> {
+        let wait = Duration::from_millis(PROVE_WAIT_MS.load(std::sync::atomic::Ordering::Relaxed));
+        let until = Instant::now() + crate::within_due(wait).unwrap_or_default(); // never past the engine's wait
+        loop {
+            match self.prove_once() {
+                Err(why) if why == "RATE_LIMITED" && Instant::now() + Duration::from_secs(1) < until => {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                other => return other,
+            }
+        }
+    }
+
+    /// One proof asked; `RATE_LIMITED` when it is refused for speed.
+    fn prove_once(&self) -> Result<(), String> {
         let (url, key) = {
             let mut e = self.entry();
             e.proven_at = None;
@@ -229,9 +258,11 @@ impl Post {
         let mut bytes = [0u8; 32];
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes).map_err(|_| "ENTRY_UNPROVEN")?;
         let nonce = hex(&bytes);
-        let r = match self.prover.post(&format!("{url}prove")).set("Content-Type", "application/json")
+        let limit = crate::within_due(PROVE_TIMEOUT).map_err(|_| "POST_UNREACHABLE")?; // never past the engine's wait
+        let r = match self.prover.post(&format!("{url}prove")).timeout(limit).set("Content-Type", "application/json")
             .send_string(&json!({"nonce": nonce}).to_string()) {
             Ok(r) => r,
+            Err(ureq::Error::Status(429, _)) => return Err("RATE_LIMITED".into()),
             Err(ureq::Error::Status(..)) => return Err("ENTRY_UNPROVEN".into()),
             Err(ureq::Error::Transport(_)) => return Err("POST_UNREACHABLE".into()),
         };
@@ -270,11 +301,12 @@ impl Post {
                 if !same {
                     let (desktop, mark) = read_config(&path)?;
                     let changed = e.mark.as_ref().is_none_or(|(_, _, d)| *d != mark.2);
-                    e.mark = Some(mark);
+                    e.mark = None; // a closed entry is read again at the next call
                     if changed {
                         let (url, key, header) = entry_of(&desktop)?; // closed: no post, without a request
                         (e.url, e.key, e.header, e.proven_at) = (url, key, header, None);
                     }
+                    e.mark = Some(mark);
                 }
             }
             e.proven_at.is_none_or(|at| (self.clock)().saturating_sub(at) > PROOF_AGE)
@@ -307,11 +339,11 @@ impl Post {
     /// One route. `Ok(Outcome::Absent)` for « no post »; `Err` for the post's named refusals.
     pub fn call(&self, route: &str, body: &Value, bearer: Option<&str>) -> Result<Outcome, Error> {
         let Some(&(_, person)) = ROUTES.iter().find(|(r, _)| *r == route) else {
-            return Err(crate::err("ROUTE_UNKNOWN", format!("{route} is not a route of the post")));
+            return Err(crate::err("ROUTE_UNKNOWN", format!("{route} is not a route of NodeHost")));
         };
         let bearer = bearer.filter(|b| !b.is_empty());
         if person && bearer.is_none() {
-            return Err(crate::err("TOKEN_MISSING", "sign in first: the post keeps nothing without the person's sign-in"));
+            return Err(crate::err("TOKEN_MISSING", "sign in first: NodeHost keeps nothing without the person's sign-in"));
         }
         if let Err(why) = self.proven() {
             return Ok(Outcome::Absent(why));
@@ -331,7 +363,8 @@ impl Post {
             let e = self.entry();
             (e.url.clone(), e.key.clone(), e.header.clone())
         };
-        let mut req = self.agent.post(&format!("{url}{route}"))
+        let Ok(limit) = crate::within_due(Duration::from_secs(10)) else { return Ok(Outcome::Absent("POST_UNREACHABLE".into())) };
+        let mut req = self.agent.post(&format!("{url}{route}")).timeout(limit)
             .set("Content-Type", "application/json").set("Accept", "application/json").set(&header, &key);
         if let Some(b) = bearer {
             req = req.set("Authorization", &format!("Bearer {b}"));
@@ -342,7 +375,7 @@ impl Post {
             Err(ureq::Error::Transport(_)) => return Ok(Outcome::Absent("POST_UNREACHABLE".into())),
         };
         let doc: Value = serde_json::from_str(if text.is_empty() { "{}" } else { &text })
-            .map_err(|_| crate::err("ENTRY_FAILED", format!("the post's answer to {route} is not JSON")))?;
+            .map_err(|_| crate::err("ENTRY_FAILED", format!("NodeHost's answer to {route} is not JSON")))?;
         if status == 200 {
             return Ok(Outcome::Answer(doc));
         }
@@ -350,7 +383,7 @@ impl Post {
         if NO_POST.contains(&code.as_str()) {
             return Ok(Outcome::Absent(code));
         }
-        Err(crate::err(&code, doc["message"].as_str().unwrap_or("the post refused this request")))
+        Err(crate::err(&code, doc["message"].as_str().unwrap_or("NodeHost refused this request")))
     }
 }
 

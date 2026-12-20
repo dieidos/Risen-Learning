@@ -10,7 +10,7 @@
 //! - The entry holds the tokens and the client, never the address the refresh token goes to: the token endpoint comes
 //!   from the door's own discovery, at each `Client::login`.
 //! - One entry per door (`endpoint`) and per public client (`client_id`): a sign-in never serves another door.
-//! - With a post on this computer nothing changes: the post keeps the sign-in, never the secure store.
+//! - With a post on this computer, the post keeps the sign-in (`sign_in_at_post`), never the secure store.
 
 use std::fmt::Write as _;
 
@@ -224,6 +224,35 @@ pub fn erase(chain: &dyn SignInKeychain, endpoint: &str, client_id: &str) -> boo
     chain.delete(&account(endpoint, client_id)).unwrap_or(false)
 }
 
+/// `erase`, and `None` when the secure store refused: the sign-in may still be there. No secure store here: false.
+pub(crate) fn erased_now(chain: &dyn SignInKeychain, endpoint: &str, client_id: &str) -> Option<bool> {
+    if !available(chain) {
+        return Some(false);
+    }
+    let name = account(endpoint, client_id);
+    if chain.get(&name).ok()?.is_none() {
+        return Some(false);
+    }
+    (chain.delete(&name).ok()? && chain.get(&name).ok()?.is_none()).then_some(true)
+}
+
+/// `work` under the kept sign-in's lock of this machine, let go at its end; past the wait, without it.
+pub(crate) fn locked<T>(endpoint: &str, client_id: &str, work: impl FnOnce() -> T) -> T {
+    locked_within(endpoint, client_id, LOCK_WAIT, LOCK_DEAD, work)
+}
+
+fn locked_within<T>(endpoint: &str, client_id: &str, wait: std::time::Duration, dead: std::time::Duration,
+    work: impl FnOnce() -> T) -> T {
+    let lock = renewal_lock_path(endpoint, client_id);
+    let taken = renewal_lock_taken(&lock, wait, dead);
+    let out = work();
+    // held past the bound, another process may have taken it away and laid its own: that one is never removed
+    if taken.is_some_and(|at| at.elapsed() < dead) {
+        let _ = std::fs::remove_file(&lock);
+    }
+    out
+}
+
 /// How long a renewal waits for another process's: past it, the entry is read once more and the
 /// renewal goes on without the lock, as before the lock existed.
 #[doc(hidden)]
@@ -267,7 +296,7 @@ fn take_away_if_dead(lock: &std::path::Path, dead: std::time::Duration) {
 /// The lock, taken within `wait`, or `None` past it: an empty file, mode 0600, its folder made if missing.
 fn renewal_lock_taken(lock: &std::path::Path, wait: std::time::Duration, dead: std::time::Duration) -> Option<std::time::Instant> {
     if let Some(folder) = lock.parent() {
-        let _ = std::fs::create_dir_all(folder);
+        let _ = crate::held_lanes::own_folder(folder);
     }
     let deadline = std::time::Instant::now() + wait;
     loop {
@@ -319,9 +348,7 @@ fn erased(chain: &dyn SignInKeychain, endpoint: &str, client_id: &str) -> bool {
 fn renewed<E: 'static>(chain: &dyn SignInKeychain, endpoint: &str, current: &Tokens,
     renew: impl FnOnce(&Tokens) -> Result<Tokens, E>, wait: std::time::Duration, dead: std::time::Duration,
     from_store: bool) -> Result<Option<Tokens>, E> {
-    let lock = renewal_lock_path(endpoint, &current.client_id);
-    let taken = renewal_lock_taken(&lock, wait, dead);
-    let out = (|| {
+    locked_within(endpoint, &current.client_id, wait, dead, || {
         if from_store && erased(chain, endpoint, &current.client_id) {
             return Ok(None); // a logout: nothing renewed
         }
@@ -341,12 +368,7 @@ fn renewed<E: 'static>(chain: &dyn SignInKeychain, endpoint: &str, current: &Tok
         }
         save(chain, endpoint, &tokens);
         Ok(Some(tokens))
-    })();
-    // held past the bound, another process may have taken it away and laid its own: that one is never removed
-    if taken.is_some_and(|at| at.elapsed() < dead) {
-        let _ = std::fs::remove_file(&lock);
-    }
-    out
+    })
 }
 
 /// Erase the entry the door refused, read again first: only while it still holds the refresh token that was sent; another process's fresher entry is never touched. Nothing else is erased; a failure is silent.

@@ -323,6 +323,8 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(school_lesson_keys, m)?)?;
     m.add_function(wrap_pyfunction!(prepare, m)?)?;
     m.add_function(wrap_pyfunction!(reply, m)?)?;
+    m.add_function(wrap_pyfunction!(git, m)?)?;
+    m.add_function(wrap_pyfunction!(index_code, m)?)?;
     m.add_class::<Ledger>()?;
     Ok(())
 }
@@ -330,6 +332,18 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[pyfunction]
 pub fn prepare(kind: &str, data: &str) -> Option<String> {
     rl_core::presentation::prepare(kind, data)
+}
+
+/// What git answers in a folder; None without git, or when it refuses.
+#[pyfunction]
+pub fn git(py: Python<'_>, args: Vec<String>, cwd: std::path::PathBuf) -> Option<Vec<u8>> {
+    py.detach(|| rl_core::programs::git(&args.iter().map(String::as_str).collect::<Vec<_>>(), &cwd))
+}
+
+/// Writes `index.scip` at a code root of a project; None once written, else why it is not.
+#[pyfunction]
+pub fn index_code(py: Python<'_>, root: std::path::PathBuf, project: std::path::PathBuf, language: String) -> Option<String> {
+    py.detach(|| rl_core::programs::index(&root, &project, &language, None)).err()
 }
 
 #[pyfunction]

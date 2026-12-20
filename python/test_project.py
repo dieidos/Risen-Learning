@@ -42,7 +42,7 @@ def test_code_not_read_gives_no_report(tmp_path):
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     code, said = run(tmp_path)
     assert code == 3  # the code could not be read, and no trial was kept: nothing is said
-    assert "no index.scip" in said and "to index it: npx -y @sourcegraph/scip-python" in said
+    assert "no index.scip" in said and "to index it: risen-learning map" in said
     assert "Simulation: not given" in said and "silo" not in said
 
 

@@ -74,3 +74,50 @@ fn the_door_answers_in_facts_or_refuses_by_name() {
 ";
     assert_eq!(dd::lines(&dd::answer(&json!({"dieidos": lines})).unwrap()), dd::lines(&dd::parse(lines).unwrap()));
 }
+
+/// The rows sealed by an earlier version name each field by its rank: they read back to the byte, and a table's list
+/// only grows, at its end (`vectors/encoded-rows-v1.json`, written by the SDK 0.1.2).
+#[test]
+fn rows_encoded_by_an_earlier_version_read_back_to_the_byte() {
+    use dieidos::row::{decode, encode, fields, Body};
+    let tables = json_at("../../vectors/encoded-rows-v1.json")["tables"].clone();
+    let tables = tables.as_object().unwrap();
+    assert!(tables.len() == 10 && tables.contains_key("Trace"));
+    for (table, kept) in tables {
+        let hex = kept["encoded"].as_str().unwrap();
+        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        let body = Body::from_json(kept["row"].to_string().as_bytes()).unwrap();
+        assert_eq!(decode(table, &bytes).unwrap().json(), body.json(), "{table}");
+        assert_eq!(encode(table, &body).unwrap(), bytes, "{table}");
+        let before: Vec<String> = serde_json::from_value(kept["fields"].clone()).unwrap();
+        assert!(fields(table).unwrap().starts_with(&before), "{table}: a field moved, was renamed or left");
+    }
+}
+
+/// A yes or a no to a question that names no verb and no Idea: one row, its answer kept.
+#[test]
+fn an_answer_without_a_verb_nor_an_idea_is_accepted() {
+    for (sign, other) in [("✓", "✗"), ("✗", "✓")] {
+        let line = format!("[poste] [cabinet aurore]   Ⓨada ⇆q1:?!consent Ⓣ? {sign}ada\n");
+        let block = dd::parse(&line).unwrap_or_else(|e| panic!("{line}: {e:?}"));
+        let rows = dieidos::api::remit(&block)["rows"].as_array().unwrap().len();
+        assert_eq!(rows, 1, "{line}");
+        assert!(dd::lines(&block).contains(sign) && !dd::lines(&block).contains(other));
+    }
+}
+
+/// What a line may point at: an Idea by its number or by its own name, never a word; a verb from 1 to 12; a degree from 0 to 4.
+#[test]
+fn a_line_points_at_an_idea_a_verb_and_a_degree_within_their_bounds() {
+    let read = |line: String| dd::parse(&format!("[poste] [cabinet aurore]   Ⓨada ⇆t1:{line} +h\n")).map_err(|e| format!("{e:?}"));
+    for idea in ["999", "o-0123456789abcdef"] {
+        assert!(read(format!("7 Ⓣ{idea}")).is_ok(), "{idea}");
+    }
+    assert!(read("7 Ⓣobjet:facture".into()).is_err());
+    assert!(read("1 Ⓣ5".into()).is_ok() && read("12 Ⓣ5".into()).is_ok());
+    for verb in ["0", "13"] {
+        assert!(read(format!("{verb} Ⓣ5")).unwrap_err().contains("ACTION_OUT_OF_RANGE"), "{verb}");
+    }
+    assert!(read("7 Ⓣ5 =0".into()).is_ok() && read("7 Ⓣ5 =4".into()).is_ok());
+    assert!(read("7 Ⓣ5 =5".into()).unwrap_err().contains("DEGREE_OUT_OF_RANGE"));
+}

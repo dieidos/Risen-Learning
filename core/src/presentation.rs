@@ -300,6 +300,18 @@ enum Outcome {
 }
 
 // Reject the entire answer before rendering even one suggestion. Older callers do not have the request.
+/// The steps read together around the present, as the door reads them: the window the request names, else the engine's own
+/// (`GAME_WINDOW`), the present game but its first step, two to four steps. With it, the present game's length.
+fn window_of(request: &Value, games: &[Value]) -> Option<(usize, usize)> {
+    let current = request["present"].as_str()?;
+    let size = games.iter().find(|g| g["ref"] == current)?["steps"].as_array()?.len();
+    let width = match request.get("window") {
+        Some(w) => usize::try_from(w.as_u64()?).ok()?,
+        None => size.saturating_sub(1).clamp(2, 4),
+    };
+    (width >= 2 && width <= size && size <= JOURNEY).then_some((width, size))
+}
+
 fn checked_game(got: &Value, request: &Value, refs: &BTreeMap<String, String>, names: &[String]) -> Option<Outcome> {
     let fields = got.as_object()?;
     if fields.is_empty() || fields.keys().any(|k| !matches!(k.as_str(), "on" | "anticipation" | "simulation")) {
@@ -349,6 +361,9 @@ fn checked_game(got: &Value, request: &Value, refs: &BTreeMap<String, String>, n
             let at = a["at"].as_u64()?;
             if at >= bound || a["won"].as_bool()? != a.get("in").is_some() { return None; }
             if let Some(games) = trials {
+                // a full window before the position, and none of it in the present one, as the door checks
+                let (width, size) = window_of(request, games)?;
+                if at < width as u64 || (request["present"] == id && at > (size - width) as u64) { return None; }
                 let steps = games.iter().find(|g| g["ref"] == id)?["steps"].as_array()?;
                 let win = steps[at as usize..].iter().position(|s| s["won"] == true);
                 if a.get("in").and_then(Value::as_u64) != win.map(|i| (i + 1) as u64) { return None; }
@@ -361,14 +376,7 @@ fn checked_game(got: &Value, request: &Value, refs: &BTreeMap<String, String>, n
         ("silence", Some("similar")) if len == 4 => {
             let games = trials?;
             let current = request["present"].as_str()?;
-            let size = games.iter().find(|g| g["ref"] == current)?["steps"].as_array()?.len();
-            let width = match request.get("window") {
-                Some(w) => usize::try_from(w.as_u64()?).ok()?,
-                // the engine's window when none is named (`GAME_WINDOW`): the present game but its first step, two
-                // to four steps, as the door reads it
-                None => size.saturating_sub(1).clamp(2, 4),
-            };
-            if width < 2 || width > size || size > JOURNEY { return None; }
+            let (width, _) = window_of(request, games)?;
             let (mut eligible, mut passed) = (0, 0);
             for g in games {
                 let steps = g["steps"].as_array()?;
@@ -443,6 +451,7 @@ fn render_game(got: &Value, by_ref: &BTreeMap<String, String>, names: &[String],
 pub fn prepare(kind: &str, data: &str) -> Option<String> {
     let out = match kind {
         "batch" => return crate::memory::batch(data),
+        "join" => return crate::memory::join(data),
         "graph" => {
             let (facts, tokens): (Value, Vec<String>) = serde_json::from_str(data).ok()?;
             json!(silo_requests(&facts.to_string(), &tokens).ok()?)

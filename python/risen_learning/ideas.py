@@ -272,7 +272,7 @@ class Session:
         raise Held(f"held: {self.name(self.idea(idea.key))} runs only for a caller a person let in, on a team's Board")
 
     def _precedent(self, point: str) -> "str | None":
-        """What a person decided at this point, read once at the start of the run: "yes", "no", or None (Silence).
+        """What a person decided at this point: "yes", "no", or None (Silence).
         A session without a team has no precedent."""
         return None
 
