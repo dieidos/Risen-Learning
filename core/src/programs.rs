@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+// npm ci needs the original overrides as well as the resolved dependency tree.
+const MANIFEST: &str = include_str!("indexers/package.json");
 /// npm's own lock file: every package of the two indexers, at one version, with its sha512.
 const LOCK: &str = include_str!("indexers/package-lock.json");
 /// scip-python builds `new RegExp(path.sep)`: on Windows a lone `\`, which no RegExp accepts. This escapes that one.
@@ -188,7 +190,8 @@ fn prepare_python_paths(tools: &Path) -> Result<(), String> {
 
 /// The two indexers, installed once from npm as the lock file says, and found there ever after.
 fn installed(node: &Path, at: &Path, folders: &[PathBuf], read: &[PathBuf]) -> Result<PathBuf, String> {
-    let digest: String = Sha256::digest(LOCK.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let hash = Sha256::new().chain_update(MANIFEST).chain_update([0]).chain_update(LOCK).finalize();
+    let digest: String = hash.iter().take(8).map(|b| format!("{b:02x}")).collect();
     let ready = at.join(format!("{digest}-ppath1"));
     if ready.join("environment.json").is_file() {
         return Ok(ready);
@@ -198,8 +201,7 @@ fn installed(node: &Path, at: &Path, folders: &[PathBuf], read: &[PathBuf]) -> R
     let making = at.join(format!("{}-{now}", std::process::id()));
     let made = (|| {
         std::fs::create_dir(&making).map_err(|e| e.to_string())?;
-        let lock: serde_json::Value = serde_json::from_str(LOCK).map_err(|e| e.to_string())?;
-        std::fs::write(making.join("package.json"), lock["packages"][""].to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(making.join("package.json"), MANIFEST).map_err(|e| e.to_string())?;
         std::fs::write(making.join("package-lock.json"), LOCK).map_err(|e| e.to_string())?;
         std::fs::write(making.join("windows_paths.cjs"), WINDOWS_PATHS).map_err(|e| e.to_string())?;
         let mut child = command(node, &making, folders);

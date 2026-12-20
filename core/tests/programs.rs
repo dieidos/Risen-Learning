@@ -112,6 +112,24 @@ fn nothing_of_the_folder_runs() {
     }
 }
 
+#[test]
+fn indexer_manifest_and_locked_dependencies_agree() {
+    let manifest: serde_json::Value = serde_json::from_str(include_str!("../src/indexers/package.json")).unwrap();
+    let lock: serde_json::Value = serde_json::from_str(include_str!("../src/indexers/package-lock.json")).unwrap();
+    let packages = &lock["packages"];
+    assert_eq!(manifest["private"], true);
+    assert_eq!(manifest["dependencies"], packages[""]["dependencies"]);
+    for (name, version) in manifest["dependencies"].as_object().unwrap() {
+        assert_eq!(packages[format!("node_modules/{name}")]["version"], *version);
+    }
+    let glob = &manifest["overrides"]["@sourcegraph/scip-python"]["glob"];
+    assert_eq!(glob, "14.0.9");
+    let entries: Vec<_> = packages.as_object().unwrap().iter()
+        .filter(|(path, _)| path.ends_with("node_modules/glob")).collect();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(&entries[0].1["version"], glob);
+}
+
 /// Wherever they are fetched from, what is installed is what the lock file says.
 #[test]
 fn every_package_of_the_indexers_is_held_to_its_digest() {
