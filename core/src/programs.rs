@@ -173,10 +173,23 @@ fn npm(node: &Path, folders: &[PathBuf], read: &[PathBuf]) -> Option<PathBuf> {
         .or_else(|| program("npm", folders, read).and_then(|p| real(&p)).filter(|p| p.extension().is_some_and(|e| e == "js")))
 }
 
+/// With Node permissions on POSIX, path.posix.resolve is read-only. The bundled
+/// fslib overrides it on ppath, so give ppath its own writable copy of the methods.
+fn prepare_python_paths(tools: &Path) -> Result<(), String> {
+    let vendor = tools.join("node_modules/@sourcegraph/scip-python/dist/vendor.js");
+    let js = std::fs::read_to_string(&vendor).map_err(|e| e.to_string())?;
+    let original = "t.ppath=Object.create(o.default.posix)";
+    if js.matches(original).count() != 1 {
+        return Err("unrecognised scip-python path adapter".into());
+    }
+    let adapted = js.replace(original, "t.ppath=Object.assign({},o.default.posix)");
+    std::fs::write(vendor, adapted).map_err(|e| e.to_string())
+}
+
 /// The two indexers, installed once from npm as the lock file says, and found there ever after.
 fn installed(node: &Path, at: &Path, folders: &[PathBuf], read: &[PathBuf]) -> Result<PathBuf, String> {
     let digest: String = Sha256::digest(LOCK.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect();
-    let ready = at.join(digest);
+    let ready = at.join(format!("{digest}-ppath1"));
     if ready.join("environment.json").is_file() {
         return Ok(ready);
     }
@@ -196,6 +209,7 @@ fn installed(node: &Path, at: &Path, folders: &[PathBuf], read: &[PathBuf]) -> R
         if !done.status.success() {
             return Err(cause(&done));
         }
+        prepare_python_paths(&making)?;
         std::fs::write(making.join("environment.json"), "[]").map_err(|e| e.to_string()) // last: it says the folder is whole
     })();
     if made.is_ok() && std::fs::rename(&making, &ready).is_ok() {
