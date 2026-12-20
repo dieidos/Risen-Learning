@@ -1,0 +1,423 @@
+{
+  "tables": {
+    "Agent": {
+      "encoded": "d101074167656e742d3102027430027431060012615f6669656c645f6f665f6e6f5f6c6973740004050000000000000c40020301010605763020c3a903040305070b5b226134222c6e756c6c5d01077b2272223a317d",
+      "fields": [
+        "id",
+        "client_id",
+        "name",
+        "avatar_url",
+        "ontology_overrides"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "avatar_url": 3.5,
+          "client_id": 1,
+          "id": "v0 é",
+          "name": -2,
+          "ontology_overrides": [
+            "a4",
+            null
+          ]
+        },
+        "id": "Agent-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Expected": {
+      "encoded": "d1010a45787065637465642d3102027430027431070012615f6669656c645f6f665f6e6f5f6c69737400030403010605763020c3a902030104050000000000000c4005070b5b226134222c6e756c6c5d0607077b226b223a357d01077b2272223a317d",
+      "fields": [
+        "client_id",
+        "idea_id",
+        "agent_id",
+        "modality",
+        "target",
+        "updated_at"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "agent_id": -2,
+          "client_id": "v0 é",
+          "idea_id": 1,
+          "modality": 3.5,
+          "target": [
+            "a4",
+            null
+          ],
+          "updated_at": {
+            "k": 5
+          }
+        },
+        "id": "Expected-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Friction": {
+      "encoded": "d1010a4672696374696f6e2d31020274300274310f0012615f6669656c645f6f665f6e6f5f6c697374000607077b226b223a357d020301010605763020c3a905070b5b226134222c6e756c6c5d09030804050000000000000c400c070c5b22613131222c6e756c6c5d0a04110e010702080605763720c3a90d07087b226b223a31327d0304030b05000000000000254001077b2272223a317d",
+      "fields": [
+        "id",
+        "client_id",
+        "type",
+        "message",
+        "idea_id",
+        "agent_ids",
+        "tension",
+        "timestamp",
+        "journey_id",
+        "side",
+        "verb_id",
+        "resolved_at",
+        "trace_ids",
+        "skill_ids"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "agent_ids": {
+            "k": 5
+          },
+          "client_id": 1,
+          "id": "v0 é",
+          "idea_id": [
+            "a4",
+            null
+          ],
+          "journey_id": 8,
+          "message": 3.5,
+          "resolved_at": [
+            "a11",
+            null
+          ],
+          "side": -9,
+          "skill_ids": false,
+          "tension": true,
+          "timestamp": "v7 é",
+          "trace_ids": {
+            "k": 12
+          },
+          "type": -2,
+          "verb_id": 10.5
+        },
+        "id": "Friction-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Function": {
+      "encoded": "d1010a46756e6374696f6e2d3102027430027431060012615f6669656c645f6f665f6e6f5f6c69737400030403020301010605763020c3a904050000000000000c4005070b5b226134222c6e756c6c5d01077b2272223a317d",
+      "fields": [
+        "id",
+        "client_id",
+        "calls",
+        "probed",
+        "runs"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "calls": -2,
+          "client_id": 1,
+          "id": "v0 é",
+          "probed": 3.5,
+          "runs": [
+            "a4",
+            null
+          ]
+        },
+        "id": "Function-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Idea": {
+      "encoded": "d10106496465612d3102027430027431030012615f6669656c645f6f665f6e6f5f6c69737400010605763020c3a902030101077b2272223a317d",
+      "fields": [
+        "id",
+        "title"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "id": "v0 é",
+          "title": 1
+        },
+        "id": "Idea-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Modality": {
+      "encoded": "d1010a4d6f64616c6974792d3102027430027431020012615f6669656c645f6f665f6e6f5f6c69737400010605763020c3a901077b2272223a317d",
+      "fields": [
+        "key"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "key": "v0 é"
+        },
+        "id": "Modality-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "REL:MEASURES": {
+      "encoded": "d1010e52454c3a4d454153555245532d3102027430027431050012615f6669656c645f6f665f6e6f5f6c6973740004050000000000000c40010605763020c3a903040302030101077b2272223a317d",
+      "fields": [
+        "target",
+        "value",
+        "updated_at",
+        "client_id"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "client_id": 3.5,
+          "target": "v0 é",
+          "updated_at": -2,
+          "value": 1
+        },
+        "id": "REL:MEASURES-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Skill": {
+      "encoded": "d10107536b696c6c2d3102027430027431100012615f6669656c645f6f665f6e6f5f6c6973740004050000000000000c40080605763720c3a90a04110203010702010605763020c3a90304030f060676313420c3a90903080b0500000000000025400607077b226b223a357d0c070c5b22613131222c6e756c6c5d0e010d07087b226b223a31327d05070b5b226134222c6e756c6c5d01077b2272223a317d",
+      "fields": [
+        "id",
+        "client_id",
+        "idea_id",
+        "agent_id",
+        "verb_id",
+        "status",
+        "created_at",
+        "board_id",
+        "receipt_json",
+        "body_digest",
+        "skill_key",
+        "susp_json",
+        "susp_version",
+        "susp_lock",
+        "modality"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "agent_id": 3.5,
+          "board_id": "v7 é",
+          "body_digest": -9,
+          "client_id": 1,
+          "created_at": true,
+          "id": "v0 é",
+          "idea_id": -2,
+          "modality": "v14 é",
+          "receipt_json": 8,
+          "skill_key": 10.5,
+          "status": {
+            "k": 5
+          },
+          "susp_json": [
+            "a11",
+            null
+          ],
+          "susp_lock": false,
+          "susp_version": {
+            "k": 12
+          },
+          "verb_id": [
+            "a4",
+            null
+          ]
+        },
+        "id": "Skill-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Threshold": {
+      "encoded": "d1010b5468726573686f6c642d31020274300274310a0012615f6669656c645f6f665f6e6f5f6c697374000304030607077b226b223a357d0702010605763020c3a9080605763720c3a902030105070b5b226134222c6e756c6c5d09030804050000000000000c4001077b2272223a317d",
+      "fields": [
+        "client_id",
+        "idea_id",
+        "agent_id",
+        "scope",
+        "journey_id",
+        "budget_hours",
+        "budget_source",
+        "deadline",
+        "modality"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "agent_id": -2,
+          "budget_hours": {
+            "k": 5
+          },
+          "budget_source": true,
+          "client_id": "v0 é",
+          "deadline": "v7 é",
+          "idea_id": 1,
+          "journey_id": [
+            "a4",
+            null
+          ],
+          "modality": 8,
+          "scope": 3.5
+        },
+        "id": "Threshold-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    },
+    "Trace": {
+      "encoded": "d1010754726163652d31020274300274311f0012615f6669656c645f6f665f6e6f5f6c697374001e031d07020304030d07087b226b223a31327d0203010a041113070c5b22613138222c6e756c6c5d17031612050000000000803140010605763020c3a904050000000000000c401a070c5b22613235222c6e756c6c5d16060676323120c3a91d060676323820c3a91407087b226b223a31397d18042d190500000000008038401c0105070b5b226134222c6e756c6c5d080605763720c3a9150210030f0f060676313420c3a911041f0903080c070c5b22613131222c6e756c6c5d0b0500000000000025400e011b07087b226b223a32367d0607077b226b223a357d01077b2272223a317d",
+      "fields": [
+        "id",
+        "client_id",
+        "agent_id",
+        "idea_id",
+        "skill_id",
+        "verb_id",
+        "action",
+        "source",
+        "summary",
+        "content",
+        "timestamp",
+        "threshold",
+        "board_id",
+        "trace_id",
+        "step_order",
+        "step_kind",
+        "step_status",
+        "decided_at",
+        "cost_ref",
+        "pending_id",
+        "status",
+        "kind",
+        "created_at",
+        "queue_name",
+        "record_json",
+        "journey_id",
+        "validated_by",
+        "refused_by",
+        "outcome",
+        "act_seal"
+      ],
+      "row": {
+        "derived_from": [
+          "t0",
+          "t1"
+        ],
+        "fields": {
+          "a_field_of_no_list": null,
+          "act_seal": 29,
+          "action": true,
+          "agent_id": -2,
+          "board_id": {
+            "k": 12
+          },
+          "client_id": 1,
+          "content": -9,
+          "cost_ref": [
+            "a18",
+            null
+          ],
+          "created_at": 22,
+          "decided_at": 17.5,
+          "id": "v0 é",
+          "idea_id": 3.5,
+          "journey_id": [
+            "a25",
+            null
+          ],
+          "kind": "v21 é",
+          "outcome": "v28 é",
+          "pending_id": {
+            "k": 19
+          },
+          "queue_name": -23,
+          "record_json": 24.5,
+          "refused_by": false,
+          "skill_id": [
+            "a4",
+            null
+          ],
+          "source": "v7 é",
+          "status": true,
+          "step_kind": 15,
+          "step_order": "v14 é",
+          "step_status": -16,
+          "summary": 8,
+          "threshold": [
+            "a11",
+            null
+          ],
+          "timestamp": 10.5,
+          "trace_id": false,
+          "validated_by": {
+            "k": 26
+          },
+          "verb_id": {
+            "k": 5
+          }
+        },
+        "id": "Trace-1",
+        "receipts": {
+          "r": 1
+        }
+      }
+    }
+  },
+  "what": "One row of each table as dieidos::row encoded it in the SDK 0.1.2. A later version reads them to the byte; a table's list only grows, at its end."
+}

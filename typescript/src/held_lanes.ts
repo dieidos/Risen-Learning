@@ -112,7 +112,16 @@ export class NodeHeldLanes implements HeldLanes {
     let kept: string | null;
     try {
       const chain = this.opts.keychain ?? systemKeychain();
-      ownFolder(this.root());
+      try {
+        ownFolder(this.root());
+      } catch (e) {
+        // Windows can deny the directory itself before we try to create the lock.
+        const code = (e as NodeJS.ErrnoException)?.code;
+        if (code === "EPERM" || code === "EACCES") {
+          throw new RisenLearningError("ACTS_MOVED", "the held folder is not accessible");
+        }
+        throw e;
+      }
       // Never replace an entry that exists but cannot be read.
       kept = this.#locked(KEY_LOCK, () => {
         const present = chain.get();

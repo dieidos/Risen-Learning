@@ -333,7 +333,19 @@ pub fn index(root: &Path, project: &Path, language: &str, given: Option<&Path>) 
             Err(why) => return not_started(by_hand, &why),
         };
         let packages = tools.join("node_modules").join("@sourcegraph");
-        let mut child = command(&node, &tools, &[]); // an empty PATH: an indexer starts nothing in its turn
+        // An empty PATH can search the working directory. Deny child processes even if
+        // the indexer changes directory or resolves an interpreter by absolute path.
+        let mut child = command(&node, &tools, std::slice::from_ref(&tools));
+        child.args(["--experimental-permission", "--allow-fs-read=*"]);
+        child.arg(format!("--allow-fs-write={}", plain(&root.join(INDEX))));
+        let infer = language != "python" && !root.join("tsconfig.json").try_exists().map_err(|e| e.to_string())?;
+        if infer {
+            let config = root.join("tsconfig.json");
+            if std::fs::symlink_metadata(&config).is_ok() {
+                return Err("the indexer could not start (tsconfig.json is not a file)".into());
+            }
+            child.arg(format!("--allow-fs-write={}", plain(&config)));
+        }
         if language == "python" {
             if cfg!(windows) {
                 child.arg("--require").arg(tools.join("windows_paths.cjs"));
@@ -343,7 +355,7 @@ pub fn index(root: &Path, project: &Path, language: &str, given: Option<&Path>) 
             child.arg("--environment").arg(tools.join("environment.json"));
         } else {
             child.arg(packages.join("scip-typescript").join("dist").join("src").join("main.js")).arg("index");
-            if !root.join("tsconfig.json").exists() {
+            if infer {
                 child.arg("--infer-tsconfig");
             }
         }

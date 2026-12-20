@@ -80,7 +80,7 @@ fn the_door_answers_in_facts_or_refuses_by_name() {
 #[test]
 fn rows_encoded_by_an_earlier_version_read_back_to_the_byte() {
     use dieidos::row::{decode, encode, fields, Body};
-    let tables = json_at("../../vectors/encoded-rows-v1.json")["tables"].clone();
+    let tables = json_at("../vectors/encoded-rows-v1.json")["tables"].clone();
     let tables = tables.as_object().unwrap();
     assert!(tables.len() == 10 && tables.contains_key("Trace"));
     for (table, kept) in tables {
